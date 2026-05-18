@@ -1,0 +1,132 @@
+{% extends "recommender/base.html" %}
+{% load static %}
+
+{% block title %}Movie Recommendation System{% endblock %}
+{% block meta_description %}Search for a movie and get high-quality recommendations from a TMDB-trained model.{% endblock %}
+
+{% block topbar_actions %}
+<div class="status-pill" data-model-badge data-state="{{ model_status|default:'loading' }}">
+    <span class="status-pill__dot"></span>
+    <span>{% if model_status == "ready" %}Model ready{% else %}Loading model{% endif %}</span>
+</div>
+{% if total_movies %}
+<div class="stat-pill">{{ total_movies }} titles loaded</div>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="loading-overlay {% if model_status == 'ready' %}is-hidden{% endif %}" data-loading-overlay>
+    <div class="loading-card">
+        <h2>Preparing the recommendation model</h2>
+        <p class="panel-note">The app loads the trained catalog once and then keeps search and recommendation requests fast.</p>
+        <div class="loading-bar">
+            <div class="loading-bar__fill" data-loading-progress></div>
+        </div>
+        <p class="loading-meta"><span data-loading-text>0%</span> complete</p>
+    </div>
+</div>
+
+<main class="page-section main-content">
+    <section class="hero">
+        <div class="hero-copy" data-reveal>
+            <div class="eyebrow">Recommendation workflow</div>
+            <h1 class="hero-title">Find the next film worth your time.</h1>
+            <p class="hero-lead">
+                Search any title in the catalog and the app will surface nearby films using a trained
+                content model built from genres, keywords, production data, and plot text.
+            </p>
+            <div class="hero-metrics">
+                <div class="mini-chip">
+                    <span class="mini-chip__dot"></span>
+                    <span>{{ total_movies|default:"0" }} titles in the active model</span>
+                </div>
+                <div class="mini-chip">
+                    <span class="mini-chip__dot"></span>
+                    <span>API-backed autocomplete</span>
+                </div>
+                <div class="mini-chip">
+                    <span class="mini-chip__dot"></span>
+                    <span>Quality-filtered results</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="hero-stack">
+            <aside class="hero-visual" data-reveal>
+                <img src="{% static 'header1.png' %}" alt="Movie Recommendation System banner" class="hero-visual__image">
+                <div class="hero-visual__overlay">
+                    <div class="hero-visual__badge">Curated experience</div>
+                    <h2>Search, compare, and explore from a cleaner recommendation flow.</h2>
+                    <p>The catalog is server-backed, the search suggestions are interactive, and the layout is tuned for desktop and mobile browsing.</p>
+                </div>
+            </aside>
+
+            <aside class="hero-panel" data-reveal>
+                <div class="search-panel__title">
+                    <div>
+                        <h2>Start with one title</h2>
+                        <p>Autocomplete queries the server directly, so the page stays lightweight even with a large model.</p>
+                    </div>
+                    <div class="status-pill" data-state="{{ model_status|default:'loading' }}">
+                        <span class="status-pill__dot"></span>
+                        <span>{% if model_status == "ready" %}Live{% else %}Booting{% endif %}</span>
+                    </div>
+                </div>
+
+                <form method="post" class="search-form" data-search-form>
+                    {% csrf_token %}
+                    <div class="field">
+                        <label for="movie_name">Movie title</label>
+                        <input
+                            id="movie_name"
+                            name="movie_name"
+                            type="text"
+                            value="{{ input_movie_name|default:'' }}"
+                            placeholder="Try Inception, Interstellar, Parasite..."
+                            autocomplete="off"
+                            data-autocomplete-input
+                            data-endpoint="/api/search/"
+                            required
+                        >
+                        <div class="suggestion-list" data-suggestions></div>
+                    </div>
+                    <div class="field-actions">
+                        <button type="submit" class="button" data-search-button>Get recommendations</button>
+                        <span class="helper-text">The app applies a baseline rating filter for cleaner results.</span>
+                    </div>
+                </form>
+
+                {% if error_message %}
+                <div class="alert">{{ error_message }}</div>
+                {% endif %}
+
+                {% if suggestions %}
+                <div class="suggestion-cluster">
+                    {% for suggestion in suggestions %}
+                    <a href="#" class="suggestion-chip" onclick="document.getElementById('movie_name').value='{{ suggestion|escapejs }}'; return false;">{{ suggestion }}</a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </aside>
+        </div>
+    </section>
+
+    <section class="feature-grid">
+        <article class="surface-card" data-reveal>
+            <div class="surface-card__kicker">Search</div>
+            <h3 class="card-title">Fast title lookup</h3>
+            <p class="section-copy">Autocomplete hits the server directly instead of shipping the full title list into the browser.</p>
+        </article>
+        <article class="surface-card" data-reveal>
+            <div class="surface-card__kicker">Model</div>
+            <h3 class="card-title">Large-catalog embeddings</h3>
+            <p class="section-copy">The trained model stores compact normalized embeddings rather than an impractical full similarity matrix.</p>
+        </article>
+        <article class="surface-card" data-reveal>
+            <div class="surface-card__kicker">Results</div>
+            <h3 class="card-title">Recommendation quality controls</h3>
+            <p class="section-copy">The user-facing flow keeps the full trained catalog but filters out weak low-rated matches by default.</p>
+        </article>
+    </section>
+</main>
+{% endblock %}

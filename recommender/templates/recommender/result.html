@@ -1,0 +1,89 @@
+{% extends "recommender/base.html" %}
+
+{% block title %}Recommendations for {{ input_movie_name }}{% endblock %}
+{% block meta_description %}Recommendations generated for {{ input_movie_name }}.{% endblock %}
+
+{% block topbar_actions %}
+<a href="/" class="button-link">New search</a>
+{% endblock %}
+
+{% block content %}
+<main class="page-section">
+    <section class="summary-card" data-reveal>
+        <div class="summary-movie">
+            <div class="summary-copy">
+                <div class="eyebrow">Results</div>
+                <h1 class="page-title">Movies like {{ input_movie_name }}</h1>
+                <p>{{ total_recommendations }} recommendations generated from the current model.</p>
+            </div>
+            <a href="/" class="button-secondary">Search another title</a>
+        </div>
+
+        <div class="summary-grid">
+            <article class="surface-card">
+                <div class="surface-card__kicker">Source title</div>
+                <h3 class="card-title">{{ input_movie_name }}</h3>
+                <p class="section-copy">Reference movie for the current recommendation set.</p>
+            </article>
+            <article class="surface-card">
+                <div class="surface-card__kicker">Production</div>
+                <h3 class="card-title">{{ source_movie.production }}</h3>
+                <p class="section-copy">Primary studio or production company.</p>
+            </article>
+            <article class="surface-card">
+                <div class="surface-card__kicker">Genres</div>
+                <h3 class="card-title">{{ source_movie.genres|slice:":3"|join:", " }}</h3>
+                <p class="section-copy">Top genre signals used by the recommender.</p>
+            </article>
+            <article class="surface-card">
+                <div class="surface-card__kicker">Rating</div>
+                <h3 class="card-title">{{ source_movie.rating }}</h3>
+                <p class="section-copy">Baseline quality context for the source movie.</p>
+            </article>
+        </div>
+    </section>
+
+    {% if recommended_movies %}
+    <section class="results-grid">
+        {% for movie in recommended_movies %}
+        <article class="movie-card" data-reveal>
+            <div class="movie-card__poster {% if movie.poster_url %}has-image{% endif %}" {% if movie.poster_url %}style="background-image: linear-gradient(135deg, rgba(23, 26, 32, 0.24), rgba(23, 26, 32, 0.56)), url('{{ movie.poster_url }}');"{% endif %}>
+                <div class="movie-card__rank">{{ forloop.counter }}</div>
+                <div class="movie-card__rating">{{ movie.rating }}</div>
+            </div>
+            <div class="movie-card__body">
+                <div>
+                    <h2 class="movie-card__title">{{ movie.title }}</h2>
+                    <div class="movie-card__meta">
+                        <span>{{ movie.release_date }}</span>
+                        <span>{{ movie.votes }} votes</span>
+                        <span>{{ movie.production }}</span>
+                    </div>
+                </div>
+                <div class="movie-card__signal-row">
+                    <span class="movie-card__similarity">Similarity {{ movie.similarity_score|floatformat:3 }}</span>
+                </div>
+                <div class="tag-list">
+                    {% for genre in movie.genres|slice:":3" %}
+                    <span class="tag">{{ genre }}</span>
+                    {% endfor %}
+                </div>
+                <p class="movie-card__description">{{ movie.description }}</p>
+                <div class="movie-card__actions">
+                    <a href="{{ movie.google_search }}" target="_blank" rel="noopener noreferrer" class="button-link">Google</a>
+                    {% if movie.imdb_link %}
+                    <a href="{{ movie.imdb_link }}" target="_blank" rel="noopener noreferrer" class="button-secondary">IMDb</a>
+                    {% endif %}
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </section>
+    {% else %}
+    <section class="empty-state" data-reveal>
+        <h2>No recommendations available</h2>
+        <p>Try another title or broaden the input by using a more common release.</p>
+    </section>
+    {% endif %}
+</main>
+{% endblock %}

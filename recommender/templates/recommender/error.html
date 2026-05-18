@@ -1,0 +1,16 @@
+{% extends "recommender/base.html" %}
+
+{% block title %}Application Error{% endblock %}
+{% block topbar_actions %}
+<a href="/" class="button-link">Back home</a>
+{% endblock %}
+
+{% block content %}
+<main class="page-section">
+    <section class="empty-state" data-reveal>
+        <div class="eyebrow">Application status</div>
+        <h2>Something interrupted the request</h2>
+        <p>{{ error_message|default:"An unexpected error occurred. Please retry the request." }}</p>
+    </section>
+</main>
+{% endblock %}
