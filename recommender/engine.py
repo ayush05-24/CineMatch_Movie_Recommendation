@@ -23,7 +23,7 @@ except Exception:  # pragma: no cover - optional dependency
 
 
 class MovieRecommenderEngine:
-    """Load model artifacts and serve movie recommendations."""
+    """Load model artifacts and serve CineMatchs."""
 
     def __init__(self, model_dir: str | Path = "training/models", preload_gpu: bool = True):
         self.model_dir = Path(model_dir)

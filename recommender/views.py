@@ -1,5 +1,5 @@
 """
-Django views for the Movie Recommendation System.
+Django views for the CineMatch: AI-Powered Movie Recommender.
 """
 
 import logging

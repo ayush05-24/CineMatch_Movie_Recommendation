@@ -1,5 +1,5 @@
 """
-Scalable movie recommendation training pipeline for the TMDB dataset.
+Scalable CineMatch training pipeline for the TMDB dataset.
 """
 
 from __future__ import annotations
@@ -90,7 +90,9 @@ class MovieRecommenderTrainer:
         if path.is_file():
             csv_path = path
         else:
-            csv_path = path / "TMDB_movie_dataset_v11.csv"
+            csv_path = path / "data" / "TMDB_movie_dataset_v11.csv"
+            if not csv_path.exists():
+                csv_path = path / "TMDB_movie_dataset_v11.csv"
 
         if not csv_path.exists():
             raise FileNotFoundError(f"Dataset not found: {csv_path}")
@@ -324,7 +326,7 @@ class MovieRecommenderTrainer:
         max_movies: Optional[int] = None,
     ) -> Tuple[pd.DataFrame, np.ndarray]:
         print("=" * 80)
-        print("Movie Recommendation Model Training")
+        print("CineMatch Model Training")
         print("=" * 80)
 
         df = self.load_data(data_path)
@@ -353,7 +355,7 @@ class MovieRecommenderTrainer:
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Train the movie recommendation model.")
+    parser = argparse.ArgumentParser(description="Train the CineMatch model.")
     parser.add_argument("--data", required=True, help="Path to the CSV file or folder containing it.")
     parser.add_argument(
         "--output-dir",

@@ -1,5 +1,5 @@
 """
-Command-line inference helpers for the trained movie recommendation model.
+Command-line inference helpers for the trained CineMatch model.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def print_recommendations(results, show_scores: bool = False) -> None:
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Query a trained movie recommendation model.")
+    parser = argparse.ArgumentParser(description="Query a trained CineMatch model.")
     parser.add_argument("--model-dir", default="./training/models", help="Directory with model artifacts.")
     parser.add_argument("--movie", default="Inception", help="Movie title to query.")
     parser.add_argument("--count", type=int, default=10, help="Number of recommendations to return.")

@@ -1,5 +1,5 @@
 """
-Django settings for Movie Recommendation System
+Django settings for CineMatch: AI-Powered Movie Recommender
 Production-ready configuration with environment-based settings
 """
 import os
@@ -221,7 +221,7 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 20,
 }
 
-# Movie Recommendation Model Configuration
+# CineMatch Model Configuration
 MODEL_DIR = os.environ.get('MODEL_DIR', os.path.join(BASE_DIR, 'training/models'))
 
 # Create models directory if it doesn't exist
