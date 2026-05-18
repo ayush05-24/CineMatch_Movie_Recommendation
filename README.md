@@ -2,7 +2,7 @@
 
 **Author:** Ayush Ranjan
 
-A Django-based movie recommendation app that trains a scalable content model from TMDB metadata and serves fast search plus recommendation results through a polished web interface.
+A Django-based CineMatch app that trains a scalable content model from TMDB metadata and serves fast search plus recommendation results through a polished web interface.
 
 ![Project Logo](./assets/images-for-readme/Logo.png)
 

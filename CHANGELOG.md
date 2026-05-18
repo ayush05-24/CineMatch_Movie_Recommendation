@@ -1,6 +1,6 @@
 # Changelog
 
-> All notable changes to the Movie Recommendation System are documented in this file.
+> All notable changes to the CineMatch: AI-Powered Movie Recommender are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/) and the changelog format is based on [Keep a Changelog](https://keepachangelog.com/).
 
@@ -337,7 +337,7 @@ If you modified the original code:
 - [ ] **Microservices Architecture** - Scalable backend redesign
 - [ ] **GraphQL API** - Alternative to REST API
 - [ ] **Video Trailers** - Integrated trailer viewing
-- [ ] **AI Chat Assistant** - Conversational movie recommendations
+- [ ] **AI Chat Assistant** - Conversational CineMatchs
 
 ---
 
@@ -346,7 +346,7 @@ If you modified the original code:
 ### Initial Release
 
 **First Version**
-- Basic movie recommendation functionality
+- Basic CineMatch functionality
 - Simple Django web interface
 - Demo model with 2,000 movies
 - Search with basic autocomplete

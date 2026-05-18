@@ -16,7 +16,7 @@ The project started with a simple goal: build a content-based recommendation sys
 ## Problems Faced & Solutions
 
 ### 1. Out of Memory (OOM) Errors During Training
-- **Problem**: Generating a TF-IDF matrix for 113,000 movies and applying SVD consumed too much RAM.
+- **Problem**: Generating a TF-IDF matrix for 113,152 movies and applying SVD consumed too much RAM.
 - **Solution**: Truncated SVD was implemented with randomized solvers, and the vocabulary size was capped depending on dataset size. Embeddings were also cast to `float16` to halve the memory footprint.
 
 ### 2. "Cold Start" Server Blocking

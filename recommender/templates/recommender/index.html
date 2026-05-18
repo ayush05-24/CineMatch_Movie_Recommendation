@@ -52,13 +52,11 @@
         </div>
 
         <div class="hero-stack">
-            <aside class="hero-visual" data-reveal>
-                <img src="{% static 'header1.png' %}" alt="CineMatch: AI-Powered Movie Recommender banner" class="hero-visual__image">
-                <div class="hero-visual__overlay">
-                    <div class="hero-visual__badge">Curated experience</div>
-                    <h2>Search, compare, and explore from a cleaner recommendation flow.</h2>
-                    <p>The catalog is server-backed, the search suggestions are interactive, and the layout is tuned for desktop and mobile browsing.</p>
-                </div>
+            <aside class="surface-card" data-reveal style="display: flex; flex-direction: column;">
+                <div class="surface-card__kicker">Curated experience</div>
+                <h3 class="card-title">Search, compare, and explore from a cleaner recommendation flow.</h3>
+                <p class="section-copy">The catalog is server-backed, the search suggestions are interactive, and the layout is tuned for desktop and mobile browsing.</p>
+                <img src="{% static 'header1.png' %}" alt="CineMatch banner" style="width: 100%; border-radius: 8px; margin-top: auto; padding-top: 1.5rem; object-fit: cover; aspect-ratio: 16/9;">
             </aside>
 
             <aside class="hero-panel" data-reveal>

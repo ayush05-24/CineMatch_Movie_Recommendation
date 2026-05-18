@@ -79,7 +79,7 @@ These counts are based on the provided workspace dataset after cleaning and dupl
 
 | Quality tier | Vote threshold | Approximate cleaned titles | Best use |
 |--------------|----------------|----------------------------|----------|
-| `low` | `>= 5` | `113K+` | Broad catalog with reranked recommendations |
+| `low` | `>= 5` | `113,152` | Broad catalog with reranked recommendations |
 | `medium` | `>= 50` | `26K+` | Smaller but still strong production model |
 | `high` | `>= 500` | `6K+` | Fast experiments and stricter popularity bias |
 

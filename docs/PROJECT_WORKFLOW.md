@@ -39,7 +39,7 @@ graph TD
 - **Artifact Generation**: Saves normalized embeddings, metadata, and JSON mapping files to the `training/models` directory.
 
 ### 2. Runtime Phase (Backend)
-- **Startup**: Django initializes and begins loading the ~113k movie embeddings into memory (or GPU if available) via a background thread to ensure fast boot times.
+- **Startup**: Django initializes and begins loading the 113,152 movie embeddings into memory (or GPU if available) via a background thread to ensure fast boot times.
 - **Search API (`/api/search/`)**: Provides fast autocomplete results based on title matching.
 - **Inference**: When a user selects a movie, the engine retrieves its embedding, calculates similarity against all other embeddings, and extracts the nearest neighbors.
 - **Reranking**: The nearest neighbors are reranked using a blended score incorporating similarity, TMDB rating, popularity, and vote count to ensure high-quality recommendations instead of obscure niche matches.
