@@ -25,8 +25,6 @@ graph TD
     H -->|Render| I[Web UI Results]
 ```
 
-> **Nano Banana Prompt (for generating a custom architectural diagram):**
-> *"A sleek, modern, futuristic system architecture diagram for an AI-powered CineMatch engine called 'CineMatch'. The diagram should show a data pipeline flowing from a 'Database/CSV' icon, through a glowing 'Machine Learning / SVD' processor node, into a central 'Django Backend' server, and finally displaying on a clean 'Web UI' interface. Use neon blue and purple accents on a dark tech background, with glowing data streams connecting the nodes."*
 
 ## Data Flow Breakdown
 

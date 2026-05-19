@@ -290,7 +290,7 @@ class MovieRecommenderEngine:
             "imdb_id": movie["imdb_id"] if pd.notna(movie["imdb_id"]) else "N/A",
             "poster_url": (
                 f"https://image.tmdb.org/t/p/w500{movie['poster_path']}"
-                if pd.notna(movie["poster_path"])
+                if pd.notna(movie["poster_path"]) and isinstance(movie["poster_path"], str) and movie["poster_path"].startswith("/")
                 else None
             ),
         }
@@ -393,7 +393,7 @@ class MovieRecommenderEngine:
                             "imdb_id": movie["imdb_id"] if pd.notna(movie["imdb_id"]) else None,
                             "poster_url": (
                                 f"https://image.tmdb.org/t/p/w500{movie['poster_path']}"
-                                if pd.notna(movie["poster_path"])
+                                if pd.notna(movie["poster_path"]) and isinstance(movie["poster_path"], str) and movie["poster_path"].startswith("/")
                                 else None
                             ),
                             "google_search": (
