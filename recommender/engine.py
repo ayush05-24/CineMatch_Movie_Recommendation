@@ -280,7 +280,7 @@ class MovieRecommenderEngine:
         return {
             "title": movie["title"],
             "release_date": movie["release_date"],
-            "production": movie["primary_company"] if pd.notna(movie["primary_company"]) else "N/A",
+            "production": str(movie["primary_company"]) if pd.notna(movie["primary_company"]) else "N/A",
             "genres": self._genres_for_movie(movie),
             "rating": f"{float(movie['vote_average']):.1f}/10" if pd.notna(movie["vote_average"]) else "N/A",
             "votes": f"{int(movie['vote_count']):,}" if pd.notna(movie["vote_count"]) else "0",
@@ -324,7 +324,7 @@ class MovieRecommenderEngine:
 
         recommendations = []
         normalized_genres = [genre.lower().replace(" ", "") for genre in genres] if genres else []
-        source_company = source_movie["primary_company"] if pd.notna(source_movie["primary_company"]) else None
+        source_company = str(source_movie["primary_company"]) if pd.notna(source_movie["primary_company"]) else None
         source_year = self._release_year(source_movie["release_date"])
 
         while candidate_pool > 0:
@@ -349,7 +349,8 @@ class MovieRecommenderEngine:
                     movie_genres = [genre.lower().replace(" ", "") for genre in movie_genres]
                     if not any(genre in movie_genres for genre in normalized_genres):
                         continue
-                if exclude_same_company and source_company and movie["primary_company"] == source_company:
+                candidate_company = str(movie["primary_company"]) if pd.notna(movie["primary_company"]) else None
+                if exclude_same_company and source_company and candidate_company == source_company:
                     continue
 
                 base_similarity = float(scores[idx])
@@ -365,7 +366,7 @@ class MovieRecommenderEngine:
                     + popularity_signal * 0.06
                     + year_signal * 0.08
                 )
-                if source_company and movie["primary_company"] == source_company:
+                if source_company and candidate_company == source_company:
                     rerank_score -= 0.02
                 if self._vote_counts is not None and self._vote_counts[idx] < 100:
                     rerank_score -= 0.05
@@ -376,7 +377,7 @@ class MovieRecommenderEngine:
                         {
                             "title": movie["title"],
                             "production": (
-                                movie["primary_company"] if pd.notna(movie["primary_company"]) else "N/A"
+                                str(movie["primary_company"]) if pd.notna(movie["primary_company"]) else "N/A"
                             ),
                             "release_date": movie["release_date"] if pd.notna(movie["release_date"]) else "Unknown",
                             "genres": self._genres_for_movie(movie),
@@ -422,7 +423,7 @@ class MovieRecommenderEngine:
             "query_movie": matched_title,
             "query_details": {
                 "production": (
-                    source_movie["primary_company"] if pd.notna(source_movie["primary_company"]) else "N/A"
+                    str(source_movie["primary_company"]) if pd.notna(source_movie["primary_company"]) else "N/A"
                 ),
                 "genres": self._genres_for_movie(source_movie),
                 "rating": (

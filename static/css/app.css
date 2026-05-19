@@ -347,6 +347,8 @@ input {
 }
 
 .hero-panel {
+    position: relative;
+    z-index: 50;
     padding: 1.65rem;
     display: flex;
     flex-direction: column;
