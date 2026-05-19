@@ -78,7 +78,7 @@ class MovieRecommenderEngine:
 
         if embeddings_path.exists():
             self.backend = "embeddings"
-            self.embeddings = np.load(embeddings_path, allow_pickle=False).astype(np.float32, copy=False)
+            self.embeddings = np.load(embeddings_path, allow_pickle=False).astype(np.float16, copy=False)
             if preload_gpu:
                 self._maybe_init_gpu()
         elif sparse_matrix_path.exists():

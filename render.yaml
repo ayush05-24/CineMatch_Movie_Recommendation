@@ -5,7 +5,7 @@ services:
     region: oregon
     plan: free
     buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate"
-    startCommand: "gunicorn movie_recommendation.wsgi:application"
+    startCommand: "gunicorn movie_recommendation.wsgi:application --workers 1 --threads 4"
     envVars:
       - key: SECRET_KEY
         generateValue: true
