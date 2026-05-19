@@ -5,9 +5,9 @@
   **A scalable, ML-driven content recommendation engine engineered for production environments.**
 
   <p align="center">
-    <a href="https://github.com/ayush05-24/cinematch/stargazers"><img src="https://img.shields.io/github/stars/ayushranjan/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Stars" /></a>
-    <a href="https://github.com/ayush05-24/cinematch/network/members"><img src="https://img.shields.io/github/forks/ayushranjan/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Forks" /></a>
-    <a href="https://github.com/ayush05-24/cinematch/issues"><img src="https://img.shields.io/github/issues/ayushranjan/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Issues" /></a>
+    <a href="https://github.com/ayush05-24/cinematch/stargazers"><img src="https://img.shields.io/github/stars/ayush05-24/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Stars" /></a>
+    <a href="https://github.com/ayush05-24/cinematch/network/members"><img src="https://img.shields.io/github/forks/ayush05-24/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Forks" /></a>
+    <a href="https://github.com/ayush05-24/cinematch/issues"><img src="https://img.shields.io/github/issues/ayush05-24/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Issues" /></a>
     <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge&color=007EC6" alt="License" /></a>
     <a href="https://www.djangoproject.com/"><img src="https://img.shields.io/badge/Django-6.0.4-092E20?style=for-the-badge&logo=django" alt="Django" /></a>
     <a href="https://scikit-learn.org/"><img src="https://img.shields.io/badge/scikit--learn-1.7.2-F7931E?style=for-the-badge&logo=scikit-learn" alt="Scikit-Learn" /></a>
@@ -31,8 +31,10 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 
 ## 🚀 4. Live Demo
 
-- **Live URL**: *(Deployment Link Placeholder - e.g., https://cinematch-app.com)*
-- **Demo Video**: *(Link to YouTube/Loom demonstration)*
+- **Live URL**: 
+- **Demo Video**:
+  <br>
+  <img src="./assets/demo.webp" alt="Demo Video Preview" width="100%" style="border-radius: 8px; margin-top: 10px; margin-bottom: 10px;" />
 - **API Documentation**: `http://localhost:8000/api/health/` (Local)
 
 ---
@@ -140,7 +142,7 @@ Ensure you have Python 3.10+ installed.
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/ayushranjan/cinematch.git
+git clone https://github.com/ayush05-24/cinematch.git
 cd cinematch
 
 # 2. Create and activate virtual environment
@@ -282,8 +284,8 @@ Distributed under the MIT License. See `LICENSE` for more information.
 ## 📫 22. Contact
 
 **Ayush Ranjan**  
-- **GitHub**: [@ayushranjan](https://github.com/ayushranjan)
-- **LinkedIn**: [Ayush Ranjan](https://linkedin.com/in/ayushranjan)
+- **GitHub**: [@ayush05-24](https://github.com/ayushr)
+- **LinkedIn**: [Ayush Ranjan](https://linkedin.com/in/ayush05-24)
 - **Email**: your.email@example.com
 
 ---

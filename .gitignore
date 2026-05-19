@@ -62,3 +62,9 @@ htmlcov/
 *.npy
 *.parquet
 *.npz
+
+# Allow the generated models to be committed for deployment
+!training/models/*.pkl
+!training/models/*.npy
+!training/models/*.parquet
+!training/models/*.json

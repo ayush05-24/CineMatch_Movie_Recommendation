@@ -16,6 +16,6 @@ services:
       - key: ALLOWED_HOSTS
         sync: false
       - key: MODEL_DIR
-        value: "./models"
+        value: "./training/models"
     healthCheckPath: /api/health/
 
