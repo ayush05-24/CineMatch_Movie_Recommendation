@@ -33,8 +33,8 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 
 - **Live URL**: 
 - **Demo Video**:
-  <br>
-  <img src="./assets/demo.webp" alt="Demo Video Preview" width="100%" style="border-radius: 8px; margin-top: 10px; margin-bottom: 10px;" />
+
+  ![Demo Video Preview](assets/demo.webp)
 - **API Documentation**: `http://localhost:8000/api/health/` (Local)
 
 ---
@@ -142,8 +142,8 @@ Ensure you have Python 3.10+ installed.
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/ayush05-24/cinematch.git
-cd cinematch
+git clone https://github.com/ayush05-24/CineMatch_Movie_Recommendation.git
+cd CineMatch_Movie_Recommendation
 
 # 2. Create and activate virtual environment
 python -m venv venv
@@ -286,8 +286,7 @@ Distributed under the MIT License. See `LICENSE` for more information.
 **Ayush Ranjan**  
 - **GitHub**: [@ayush05-24](https://github.com/ayushr)
 - **LinkedIn**: [Ayush Ranjan](https://linkedin.com/in/ayush05-24)
-- **Email**: your.email@example.com
-
+- **Email**: ayushranjan014@gmail.com
 ---
 
 > **Note**: For deep dives into the ML architecture, check the [Training Guide](docs/TRAINING_GUIDE.md) and [Project Workflow](docs/PROJECT_WORKFLOW.md).
