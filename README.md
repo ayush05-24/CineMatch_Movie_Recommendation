@@ -5,9 +5,9 @@
   **A scalable, ML-driven content recommendation engine engineered for production environments.**
 
   <p align="center">
-    <a href="https://github.com/ayush05-24/cinematch/stargazers"><img src="https://img.shields.io/github/stars/ayush05-24/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Stars" /></a>
-    <a href="https://github.com/ayush05-24/cinematch/network/members"><img src="https://img.shields.io/github/forks/ayush05-24/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Forks" /></a>
-    <a href="https://github.com/ayush05-24/cinematch/issues"><img src="https://img.shields.io/github/issues/ayush05-24/cinematch?style=for-the-badge&color=007EC6&logo=github" alt="Issues" /></a>
+    <a href="https://github.com/ayush05-24/CineMatch_Movie_Recommendation/stargazers"><img src="https://img.shields.io/github/stars/ayush05-24/CineMatch_Movie_Recommendation?style=for-the-badge&color=007EC6&logo=github" alt="Stars" /></a>
+    <a href="https://github.com/ayush05-24/CineMatch_Movie_Recommendation/network/members"><img src="https://img.shields.io/github/forks/ayush05-24/CineMatch_Movie_Recommendation?style=for-the-badge&color=007EC6&logo=github" alt="Forks" /></a>
+    <a href="https://github.com/ayush05-24/CineMatch_Movie_Recommendation/issues"><img src="https://img.shields.io/github/issues/ayush05-24/CineMatch_Movie_Recommendation?style=for-the-badge&color=007EC6&logo=github" alt="Issues" /></a>
     <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge&color=007EC6" alt="License" /></a>
     <a href="https://www.djangoproject.com/"><img src="https://img.shields.io/badge/Django-6.0.4-092E20?style=for-the-badge&logo=django" alt="Django" /></a>
     <a href="https://scikit-learn.org/"><img src="https://img.shields.io/badge/scikit--learn-1.7.2-F7931E?style=for-the-badge&logo=scikit-learn" alt="Scikit-Learn" /></a>
