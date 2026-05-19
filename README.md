@@ -16,7 +16,7 @@
 
 ---
 
-## 📖 3. Overview
+## 3. Overview
 
 **CineMatch** is an enterprise-grade movie recommendation system built to solve the scalability bottleneck of traditional `n x n` similarity matrices. As movie catalogs grow into the hundreds of thousands, brute-force similarity calculations lead to Out-Of-Memory (OOM) failures and unacceptable latency. 
 
@@ -29,7 +29,7 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 
 ---
 
-## 🚀 4. Live Demo
+## 4. Live Demo
 
 - **Live URL**: 
 - **Demo Video**:
@@ -39,7 +39,7 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 
 ---
 
-## 📸 5. Screenshots / Preview
+## 5. Screenshots / Preview
 
 <div align="center">
   <img src="./assets/images-for-readme/Header.png" alt="Desktop UI Preview" width="100%" style="border-radius: 8px; margin-bottom: 15px;" />
@@ -60,25 +60,25 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 
 ---
 
-## ✨ 6. Features
+## 6. Features
 
 ### Core Features
-- 🔍 **Lightning-fast Autocomplete**: API-backed search instantly resolves titles from a 113,152+ movie catalog.
-- 🎯 **Semantic Recommendation Engine**: Connects movies through latent space relationships rather than generic tags.
-- 📊 **Quality-Aware Reranking**: Blends cosine similarity with log-scaled vote counts and ratings to prevent highly similar but obscure/garbage titles from surfacing.
+- **Lightning-fast Autocomplete**: API-backed search instantly resolves titles from a 113,152+ movie catalog.
+- **Semantic Recommendation Engine**: Connects movies through latent space relationships rather than generic tags.
+- **Quality-Aware Reranking**: Blends cosine similarity with log-scaled vote counts and ratings to prevent highly similar but obscure/garbage titles from surfacing.
 
 ### Advanced Features
-- ⚡ **Asynchronous Model Loading**: ML models load into memory via a background thread, preventing web-server blocking and ensuring zero-downtime boots.
-- 📉 **SVD Dimensionality Reduction**: Compresses TF-IDF arrays into 384-dimension `float16` embeddings, reducing RAM usage by 90%.
-- 🎛 **GPU Normalization Support**: Automatically detects CUDA and utilizes PyTorch for high-speed tensor normalization during training.
+- **Asynchronous Model Loading**: ML models load into memory via a background thread, preventing web-server blocking and ensuring zero-downtime boots.
+- **SVD Dimensionality Reduction**: Compresses TF-IDF arrays into 384-dimension `float16` embeddings, reducing RAM usage by 90%.
+- **GPU Normalization Support**: Automatically detects CUDA and utilizes PyTorch for high-speed tensor normalization during training.
 
 ### Developer Features
-- 🛠 **Modular ML Pipeline**: Decoupled `train.py` script makes tweaking hyperparameters trivial.
-- 🩺 **Health & Status Endpoints**: Easily monitor background model loading progress via REST APIs.
+- **Modular ML Pipeline**: Decoupled `train.py` script makes tweaking hyperparameters trivial.
+- **Health & Status Endpoints**: Easily monitor background model loading progress via REST APIs.
 
 ---
 
-## 🛠 7. Tech Stack
+## 7. Tech Stack
 
 | Category | Technology |
 |---|---|
@@ -90,7 +90,7 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 
 ---
 
-## 🏗 8. Architecture
+## 8. Architecture
 
 CineMatch is built with a separated ML Pipeline and Web Server. 
 
@@ -115,7 +115,7 @@ graph TD
 
 ---
 
-## 📂 9. Folder Structure
+## 9. Folder Structure
 
 ```text
 CineMatch/
@@ -136,7 +136,7 @@ CineMatch/
 
 ---
 
-## 💻 10. Installation
+## 10. Installation
 
 Ensure you have Python 3.10+ installed.
 
@@ -168,7 +168,7 @@ python manage.py runserver
 
 ---
 
-## ⚙️ 11. Environment Variables
+## 11. Environment Variables
 
 Create a `.env` file in the root directory. *(Currently, the app requires minimal env setup for local dev)*
 
@@ -181,7 +181,7 @@ ALLOWED_HOSTS=127.0.0.1,localhost
 
 ---
 
-## 🚀 12. Running The Project
+## 12. Running The Project
 
 ### Development
 ```bash
@@ -195,7 +195,7 @@ python training\infer.py --model-dir ".\training\models" --movie "Interstellar" 
 
 ---
 
-## 📡 13. API Documentation
+## 13. API Documentation
 
 | Endpoint | Method | Description | Response |
 |---|---|---|---|
@@ -205,7 +205,7 @@ python training\infer.py --model-dir ".\training\models" --movie "Interstellar" 
 
 ---
 
-## 🔐 14. Authentication & Security
+## 14. Authentication & Security
 
 This project currently operates as a public-facing recommendation portal. 
 - **No Auth Required**: Designed for anonymous data exploration.
@@ -213,7 +213,7 @@ This project currently operates as a public-facing recommendation portal.
 
 ---
 
-## 🗄 15. Database Design
+## 15. Database Design
 
 CineMatch uses a hybrid data approach:
 1. **SQLite / PostgreSQL**: Used by Django for standard relational data, session management, and future user models.
@@ -221,7 +221,7 @@ CineMatch uses a hybrid data approach:
 
 ---
 
-## ⚡ 16. Performance Optimizations
+## 16. Performance Optimizations
 
 - **Float16 Downcasting**: Model embeddings are cast to `np.float16`, reducing the memory footprint from ~350MB to ~175MB.
 - **Background Threading**: Embedding artifacts are loaded via `threading.Thread` on server startup. The UI remains responsive and returns a loading skeleton until the tensor matrix is ready.
@@ -229,7 +229,7 @@ CineMatch uses a hybrid data approach:
 
 ---
 
-## 🌍 17. Deployment
+## 17. Deployment
 
 This project is optimized for deployment on platforms like **Render**, **Railway**, or **Heroku**.
 
@@ -238,7 +238,7 @@ This project is optimized for deployment on platforms like **Render**, **Railway
 
 ---
 
-## 🧪 18. Testing
+## 18. Testing
 
 *(Testing suite is currently under active development)*
 - Unit testing for `engine.py` matrix operations.
@@ -251,7 +251,7 @@ python manage.py check
 
 ---
 
-## 🗺 19. Roadmap
+## 19. Roadmap
 
 - [x] SVD-based matrix reduction
 - [x] Background async model loading
@@ -263,7 +263,7 @@ python manage.py check
 
 ---
 
-## 🤝 20. Contributing
+## 20. Contributing
 
 Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
 
@@ -275,17 +275,17 @@ Contributions are what make the open source community such an amazing place to l
 
 ---
 
-## 📄 21. License
+## 21. License
 
 Distributed under the MIT License. See `LICENSE` for more information.
 
 ---
 
-## 📫 22. Contact
+## 22. Contact
 
 **Ayush Ranjan**  
 - **GitHub**: [@ayush05-24](https://github.com/ayushr)
-- **LinkedIn**: [Ayush Ranjan](https://linkedin.com/in/ayush05-24)
+- **LinkedIn**: [Ayush Ranjan](https://www.linkedin.com/in/ayush-ranjan-839858253)
 - **Email**: ayushranjan014@gmail.com
 ---
 
