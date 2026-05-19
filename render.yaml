@@ -12,7 +12,7 @@ services:
       - key: DEBUG
         value: "False"
       - key: PYTHON_VERSION
-        value: "3.10.13"
+        value: "3.12.3"
       - key: ALLOWED_HOSTS
         sync: false
       - key: MODEL_DIR
