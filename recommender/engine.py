@@ -59,11 +59,8 @@ class MovieRecommenderEngine:
 
         logger.info("Loading model artifacts from %s", self.model_dir)
 
-        self.metadata = pd.read_parquet(metadata_path)
-        if "genres" in self.metadata.columns:
-            self.metadata["genres"] = self.metadata["genres"].apply(self._as_list)
-        if "genres_display" in self.metadata.columns:
-            self.metadata["genres_display"] = self.metadata["genres_display"].apply(self._as_list)
+        self.metadata = pd.read_parquet(metadata_path, dtype_backend="pyarrow")
+        # Genres are parsed on-the-fly in _genres_for_movie to save 50MB+ RAM during boot
 
         with open(title_map_path, "r", encoding="utf-8") as handle:
             raw_mapping = json.load(handle)
@@ -78,7 +75,7 @@ class MovieRecommenderEngine:
 
         if embeddings_path.exists():
             self.backend = "embeddings"
-            self.embeddings = np.load(embeddings_path, allow_pickle=False).astype(np.float16, copy=False)
+            self.embeddings = np.load(embeddings_path, allow_pickle=False, mmap_mode='r')
             if preload_gpu:
                 self._maybe_init_gpu()
         elif sparse_matrix_path.exists():
@@ -126,6 +123,8 @@ class MovieRecommenderEngine:
             self.backend,
             " on GPU" if self.gpu_device else "",
         )
+        import gc
+        gc.collect()
 
     @staticmethod
     def _as_list(value) -> List[str]:

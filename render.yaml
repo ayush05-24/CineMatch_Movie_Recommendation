@@ -17,5 +17,7 @@ services:
         sync: false
       - key: MODEL_DIR
         value: "./training/models"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
     healthCheckPath: /api/health/
 
