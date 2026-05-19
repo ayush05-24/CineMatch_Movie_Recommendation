@@ -34,7 +34,7 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 - **Live URL**: 
 - **Demo Video**:
 
-  ![Demo Video Preview](assets/demo.webp)
+  ![Demo Video Preview](assets/demo.gif)
 - **API Documentation**: `http://localhost:8000/api/health/` (Local)
 
 ---
