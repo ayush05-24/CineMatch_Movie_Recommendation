@@ -48,9 +48,11 @@ CineMatch solves this by engineering a **broad-catalog embedding pipeline**. We 
 <summary><b>Click to view more screenshots</b></summary>
 <br>
 
-- **Results Page**: *(Insert Screenshot)*
-- **Autocomplete Dropdown**: *(Insert Screenshot)*
-- **Mobile View**: *(Insert Screenshot)*
+### Autocomplete Dropdown
+<img src="./assets/images-for-readme/autocomplete.png" alt="Autocomplete Preview" width="100%" style="border-radius: 8px; margin-bottom: 15px;" />
+
+### Results Page
+<img src="./assets/images-for-readme/results.png" alt="Results Page Preview" width="100%" style="border-radius: 8px; margin-bottom: 15px;" />
 
 </details>
 

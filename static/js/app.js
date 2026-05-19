@@ -114,10 +114,8 @@ function initModelLoading() {
             }
 
             if (data.loaded) {
-                badge.setAttribute("data-state", "ready");
-                badge.innerHTML = '<span class="status-pill__dot"></span><span>Model ready</span>';
-                overlay.classList.add("is-hidden");
-                shell.classList.remove("is-loading");
+                // Reload the page to allow Django to render the template with the correct total movies count and 'Live' status
+                window.location.reload();
                 return true;
             }
 
