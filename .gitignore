@@ -24,7 +24,7 @@ wheels/
 venv/
 env/
 ENV/
-.venv
+.venv/
 
 # Django
 *.log
@@ -41,6 +41,7 @@ logs/
 # IDE
 .vscode/
 .idea/
+*.code-workspace
 *.swp
 *.swo
 *~
@@ -54,17 +55,13 @@ Thumbs.db
 htmlcov/
 .pytest_cache/
 
-# Deployment
-*.pyc
+# Raw datasets & large binary bundles (hosted via GitHub Releases)
+data/
 *.csv
 *.pkl
-*.json
-*.npy
-*.parquet
-*.npz
+*.dat
+training/models/
 
-# Allow the generated models to be committed for deployment
-!training/models/*.pkl
-!training/models/*.npy
-!training/models/*.parquet
-!training/models/*.json
+# Keep compact smoke catalog tracked for CI & automated tests
+!training/models_smoke/
+!training/models_smoke/*
