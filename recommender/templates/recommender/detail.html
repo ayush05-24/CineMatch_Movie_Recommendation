@@ -47,9 +47,21 @@
                         <span class="fact-chip__val">{{ movie.runtime }} min</span>
                     </div>
                     {% endif %}
+                    {% if movie.directors %}
+                    <div class="fact-chip">
+                        <span class="fact-chip__label">Director</span>
+                        <span class="fact-chip__val">{{ movie.directors|slice:":2"|join:", " }}</span>
+                    </div>
+                    {% endif %}
+                    {% if movie.cast %}
+                    <div class="fact-chip">
+                        <span class="fact-chip__label">Starring</span>
+                        <span class="fact-chip__val">{{ movie.cast|slice:":3"|join:", " }}</span>
+                    </div>
+                    {% endif %}
                     <div class="fact-chip">
                         <span class="fact-chip__label">Studio</span>
-                        <span class="fact-chip__val">{{ movie.production }}</span>
+                        <span class="fact-chip__val">{{ movie.companies|slice:":2"|join:", "|default:movie.production }}</span>
                     </div>
                 </div>
 

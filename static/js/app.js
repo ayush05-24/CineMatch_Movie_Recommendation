@@ -808,6 +808,17 @@ function initDetailModal() {
                 .join(" · ");
             info.appendChild(buildTextEl("p", "results-sub", metaLine));
 
+            const creditBits = [];
+            if (Array.isArray(m.directors) && m.directors.length) {
+                creditBits.push(`Directed by ${m.directors.slice(0, 2).join(", ")}`);
+            }
+            if (Array.isArray(m.cast) && m.cast.length) {
+                creditBits.push(`Starring ${m.cast.slice(0, 3).join(", ")}`);
+            }
+            if (creditBits.length) {
+                info.appendChild(buildTextEl("p", "results-sub", creditBits.join(" · ")));
+            }
+
             const tags = document.createElement("div");
             tags.className = "genre-tags";
             (m.genres || []).forEach((g) => tags.appendChild(buildTextEl("span", "genre-tag", g)));

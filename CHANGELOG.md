@@ -2,6 +2,30 @@
 
 All notable changes to CineMatch are documented in this file.
 
+## [3.1.0] - 2026-12-15
+
+### Added
+- **Offline Neural Semantic Embeddings & IMDb Credits (`training/train.py`, `training/fetch_imdb_credits.py`):**
+  - Upgraded full-catalog semantic vectors from TF-IDF+SVD to GPU-encoded `BAAI/bge-small-en-v1.5` (`384-d`) across `1,106,788` films (`1,217,864` total Released non-adult titles, `schema_version: 4`).
+  - Added offline IMDb public TSV enrichment pipeline (`data/imdb/imdb_credits.sqlite`, `607,488` film records), hydrating `595,921` directors and top-3 lead cast into `search.db` and `2,000/2,000` in `training/models_smoke`.
+  - Retained up to 3 production companies per film (`company_ids_mat`), preserving co-studios such as *Syncopy*, *Pixar*, and *Marvel Studios*.
+- **Tier-1 Exact Core, Credibility-Sampled IVF-PQ & Distilled Mood Projector:**
+  - Exported a `60,000 x 384` `mmap` INT8 core (`core_embeddings_int8.npy`, `22.0 MB`) for zero IVF cluster misses across popular cinema, backed by credibility-weighted `IVF-1024 + PQ-64` (`74.3 MB`) on the long tail.
+  - Added a CUDA Conjugate Gradient Ridge **Mood Projector** (`mood_proj.npz`, `24.3 MB`) mapping sparse TF-IDF/character mood queries directly into BGE-small space in pure NumPy (zero PyTorch in production).
+- **Credibility, Format & Dual-Affinity Ranking Upgrades:**
+  - Removed genre self-bigrams and meta-keyword soup pollution (`META_KEYWORD_STOPLIST`).
+  - Implemented dual-affinity multi-seed scoring (`0.55 * mean + 0.45 * min`), log-vote credibility damping, dynamic `>= 50` vote floor, short-film / Documentary / TV-Movie format guards, unrequested low-vote Horror harmony guard, per-director cap (`max_per_director=3`), and IMDb director/cast/co-studio XAI badges.
+  - Added a **Golden Relevance Suite** (`9/9` HitRate@10, `0/90` low-vote leakage, `0/90` format mismatches) in `training/evaluate.py` and grew `recommender/tests.py` to `26` automated tests.
+- **Release & Media Refresh (`v3.1.0-catalog`):**
+  - Published `cinematch-catalog-v3.1.tar.gz` (`732.7 MB`, SHA-256 verified) on GitHub Releases and split training-only dependencies into `requirements-train.txt`.
+  - Replaced outdated v1/v2 documentation screenshots, generated v3.1 `Architecture.png` (`145.7 KB`) and `assets/demo.gif` (`0.78 MB`), and updated all project guides.
+
+### Fixed
+- **Render Gunicorn Pre-Fork 503 Timeout (`gunicorn.conf.py`, `render.yaml`, `Procfile`):**
+  - Replaced pre-fork daemon thread preload and unconstrained OpenBLAS arenas (`497.3 MB` memory spike + dead worker threads across `os.fork()`) with `OPENBLAS_NUM_THREADS=1` / `OMP_NUM_THREADS=1` and `post_worker_init` loading inside each forked worker (`166.6 MB` WS / `154.2 MB` commit on boot).
+
+---
+
 ## [3.0.0] - 2026-12-15
 
 ### Added

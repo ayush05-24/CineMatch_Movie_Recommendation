@@ -43,9 +43,15 @@
             </div>
 
             <div class="source-facts">
+                {% if source_movie.directors %}
+                <div class="fact-chip">
+                    <span class="fact-chip__label">Director</span>
+                    <span class="fact-chip__val">{{ source_movie.directors|slice:":2"|join:", " }}</span>
+                </div>
+                {% endif %}
                 <div class="fact-chip">
                     <span class="fact-chip__label">Studio</span>
-                    <span class="fact-chip__val">{{ source_movie.production }}</span>
+                    <span class="fact-chip__val">{{ source_movie.companies|slice:":2"|join:", "|default:source_movie.production }}</span>
                 </div>
                 <div class="fact-chip">
                     <span class="fact-chip__label">Genres</span>
@@ -112,6 +118,7 @@
                             {% if movie.runtime %}<span>&middot; {{ movie.runtime }}m</span>{% endif %}
                             <span>&middot; {{ movie.language }}</span>
                             <span>&middot; {{ movie.votes }} votes</span>
+                            {% if movie.directors %}<span>&middot; Dir. {{ movie.directors.0 }}</span>{% endif %}
                         </p>
                     </div>
 

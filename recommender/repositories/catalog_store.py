@@ -77,8 +77,21 @@ class CatalogStore:
             self.genre_masks = np.array(arrays["genre_mask"], dtype=np.uint32, copy=True)
             self.lang_ids = np.array(arrays["lang_id"], dtype=np.uint16, copy=True)
             self.company_ids = np.array(arrays["company_id"], dtype=np.int32, copy=True)
+            if "company_ids" in arrays.files:
+                self.company_ids_mat = np.array(arrays["company_ids"], dtype=np.int32, copy=True)
+            else:
+                self.company_ids_mat = self.company_ids[:, None]
+            if "director_id" in arrays.files:
+                self.director_ids = np.array(arrays["director_id"], dtype=np.int32, copy=True)
+            else:
+                self.director_ids = np.full(self.n_movies, -1, dtype=np.int32)
             self.has_semantic = np.array(arrays["has_semantic"], dtype=np.uint8, copy=True)
             self.stem_hashes = np.array(arrays["stem_hash"], dtype=np.int64, copy=True)
+
+        self.doc_genre_bit = int(self.genre_to_bit.get("documentary", 0))
+        self.tv_genre_bit = int(self.genre_to_bit.get("tvmovie", 0))
+        self.anim_genre_bit = int(self.genre_to_bit.get("animation", 0))
+        self.horror_genre_bit = int(self.genre_to_bit.get("horror", 0))
 
         # Compact O(log N) TMDB id -> row idx lookup (~14.6 MB for 1.22M vs ~85 MB Python dict)
         self._id_sort_order = np.argsort(self.ids).astype(np.uint32, copy=False)
@@ -111,14 +124,24 @@ class CatalogStore:
         self.embeddings_int8 = (
             np.load(int8_path, allow_pickle=False, mmap_mode="r") if int8_path.exists() else None
         )
+        core_int8_path = self.model_dir / "core_embeddings_int8.npy"
+        self.core_embeddings_int8 = (
+            np.load(core_int8_path, allow_pickle=False, mmap_mode="r")
+            if core_int8_path.exists()
+            else None
+        )
+        self.core_int8_n = (
+            int(len(self.core_embeddings_int8)) if self.core_embeddings_int8 is not None else 0
+        )
 
         logger.info(
-            "CatalogStore loaded %s titles (%s semantic, dim=%s, pq_M=%s, ivf_K=%s, int8=%s)",
+            "CatalogStore loaded %s titles (%s semantic, dim=%s, pq_M=%s, ivf_K=%s, core_int8=%s, int8=%s)",
             f"{self.n_movies:,}",
             f"{int(self.has_semantic.sum()):,}",
             self.embedding_dim,
             self.pq_subspaces,
             len(self.ivf_centroids),
+            self.core_int8_n,
             self.embeddings_int8 is not None,
         )
 
@@ -140,6 +163,8 @@ class CatalogStore:
         """Reconstruct a normalized float32 embedding for one movie."""
         if self.embeddings_int8 is not None:
             vec = np.asarray(self.embeddings_int8[idx], dtype=np.float32) / 127.0
+        elif self.core_embeddings_int8 is not None and 0 <= idx < self.core_int8_n:
+            vec = np.asarray(self.core_embeddings_int8[idx], dtype=np.float32) / 127.0
         else:
             codes = self.pq_codes[idx]
             subvecs = self.pq_codebooks[np.arange(self.pq_subspaces), codes]
@@ -149,6 +174,19 @@ class CatalogStore:
         if norm > 1e-12:
             vec = vec / norm
         return vec
+
+    def decode_vectors_batch(self, indices: np.ndarray) -> np.ndarray:
+        """Reconstruct normalized float32 vectors for a batch of indices cleanly."""
+        if len(indices) == 0:
+            return np.empty((0, self.embedding_dim), dtype=np.float32)
+        if self.embeddings_int8 is not None:
+            mat = np.asarray(self.embeddings_int8[indices], dtype=np.float32) / 127.0
+        elif self.core_embeddings_int8 is not None and bool(np.all(indices < self.core_int8_n)):
+            mat = np.asarray(self.core_embeddings_int8[indices], dtype=np.float32) / 127.0
+        else:
+            mat = np.stack([self.decode_vector(int(i)) for i in indices], axis=0)
+        norms = np.clip(np.linalg.norm(mat, axis=1, keepdims=True), 1e-12, None)
+        return (mat / norms).astype(np.float32, copy=False)
 
     def encode_mood_query(self, mood_text: str) -> Optional[np.ndarray]:
         """Project arbitrary free-text mood/plot input into the normalized SVD embedding space."""
@@ -201,7 +239,8 @@ class CatalogStore:
             if self._mood_loaded:
                 return
             vocab_path = self.model_dir / "mood_tfidf_vocab.json"
-            svd_path = self.model_dir / "mood_svd.npz"
+            proj_path = self.model_dir / "mood_proj.npz"
+            svd_path = proj_path if proj_path.exists() else (self.model_dir / "mood_svd.npz")
             if vocab_path.exists() and svd_path.exists():
                 payload = json.loads(vocab_path.read_text(encoding="utf-8"))
                 self._mood_vocab = {k: int(v) for k, v in payload.get("vocab", {}).items()}
@@ -219,6 +258,7 @@ class CatalogStore:
         spec: QuerySpec,
         excluded_indices: Iterable[int] = (),
         source_company_id: Optional[int] = None,
+        source_company_ids: Sequence[int] = (),
     ) -> np.ndarray:
         """Compute vectorized boolean eligibility mask across all N movies in < 2 ms."""
         mask = self.has_semantic == 1
@@ -250,8 +290,12 @@ class CatalogStore:
             else:
                 mask[:] = False
 
-        if spec.exclude_same_company and source_company_id is not None and source_company_id >= 0:
-            mask &= self.company_ids != source_company_id
+        if spec.exclude_same_company:
+            exclude_cos = [int(c) for c in source_company_ids if int(c) >= 0]
+            if not exclude_cos and source_company_id is not None and source_company_id >= 0:
+                exclude_cos = [int(source_company_id)]
+            for cid in exclude_cos:
+                mask &= ~np.any(self.company_ids_mat == cid, axis=1)
 
         for ex_idx in excluded_indices:
             if 0 <= ex_idx < self.n_movies:

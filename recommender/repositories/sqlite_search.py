@@ -42,6 +42,16 @@ class SqliteSearchRepository:
         if not self.db_path.exists():
             raise FileNotFoundError(f"SQLite search index not found: {self.db_path}")
         self._local = threading.local()
+        con = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            self._movie_cols = {
+                str(r[1]) for r in con.execute("PRAGMA table_info(movies)").fetchall()
+            }
+            self._fts_cols = {
+                str(r[1]) for r in con.execute("PRAGMA table_info(movies_lexical_fts)").fetchall()
+            }
+        finally:
+            con.close()
 
     def _conn(self) -> sqlite3.Connection:
         con = getattr(self._local, "con", None)
@@ -273,19 +283,28 @@ class SqliteSearchRepository:
         return [(row_map[i], dist_map[i]) for i in idx_list if i in row_map]
 
     def lexical_bm25_candidates(self, text: str, limit: int = 150) -> List[int]:
-        """Fetch top BM25 lexical candidates scoped to keywords & title for fast RRF fusion."""
+        """Fetch top BM25 lexical candidates scoped to keywords, credits & title for fast RRF fusion."""
         stopwords = {
             "the", "and", "for", "with", "from", "this", "that", "into", "over",
             "about", "under", "after", "before", "film", "movie", "story", "part",
+            "are", "you", "who", "how", "what", "not", "but", "his", "her", "their",
         }
-        tokens = tokenize_query(text, max_tokens=16)
+        tokens = tokenize_query(text, max_tokens=24)
         unique_tokens = [
-            t for t in dict.fromkeys(tokens) if len(t) >= 4 and t not in stopwords
-        ][:6]
+            t for t in dict.fromkeys(tokens) if len(t) >= 3 and t not in stopwords
+        ][:8]
         if not unique_tokens:
             return []
 
-        match_expr = " OR ".join(f'keywords_text : "{tok}" OR title : "{tok}"' for tok in unique_tokens)
+        if "credits_text" in self._fts_cols:
+            match_expr = " OR ".join(
+                f'keywords_text : "{tok}" OR credits_text : "{tok}" OR title : "{tok}"'
+                for tok in unique_tokens
+            )
+        else:
+            match_expr = " OR ".join(
+                f'keywords_text : "{tok}" OR title : "{tok}"' for tok in unique_tokens
+            )
         con = self._conn()
         try:
             rows = con.execute(
@@ -411,19 +430,26 @@ class SqliteSearchRepository:
         }
 
     @staticmethod
-    def _hydrate_row(row: sqlite3.Row) -> Dict[str, object]:
+    def _parse_json_list(row: sqlite3.Row, col: str) -> List[str]:
         try:
-            genres = json.loads(row["genres_json"])
+            if col in row.keys():
+                val = json.loads(row[col])
+                return [str(x) for x in val if x] if isinstance(val, list) else []
         except Exception:
-            genres = []
-        try:
-            keywords = json.loads(row["keywords_json"])
-        except Exception:
-            keywords = []
-        try:
-            spoken = json.loads(row["spoken_languages_json"])
-        except Exception:
-            spoken = []
+            pass
+        return []
+
+    @classmethod
+    def _hydrate_row(cls, row: sqlite3.Row) -> Dict[str, object]:
+        genres = cls._parse_json_list(row, "genres_json")
+        keywords = cls._parse_json_list(row, "keywords_json")
+        spoken = cls._parse_json_list(row, "spoken_languages_json")
+        directors = cls._parse_json_list(row, "directors_json")
+        cast = cls._parse_json_list(row, "cast_json")
+        companies = cls._parse_json_list(row, "companies_json")
+        primary_co = str(row["primary_company"] or "")
+        if not companies and primary_co:
+            companies = [primary_co]
 
         overview = str(row["overview"] or "").strip()
         excerpt = overview[:195].rsplit(" ", 1)[0] + "..." if len(overview) > 195 else (overview or "Synopsis unavailable.")
@@ -443,7 +469,10 @@ class SqliteSearchRepository:
             "runtime": int(row["runtime"]) if int(row["runtime"]) > 0 else None,
             "language": str(row["original_language"] or "").upper() or "N/A",
             "spoken_languages": spoken,
-            "production": str(row["primary_company"] or "") or "Independent",
+            "production": primary_co or "Independent",
+            "companies": companies,
+            "directors": directors,
+            "cast": cast,
             "genres": genres,
             "keywords": keywords,
             "rating_num": round(float(row["vote_average"]), 1),

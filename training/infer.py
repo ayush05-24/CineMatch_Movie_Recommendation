@@ -40,9 +40,10 @@ def print_recommendations(results, show_scores: bool = False) -> None:
     for item in results["recommendations"]:
         genres = ", ".join(item["genres"][:3]) if item["genres"] else "N/A"
         reasons = " · ".join(item.get("match_reasons", [])[:2])
+        dirs = f" | Dir: {', '.join(item['directors'][:1])}" if item.get("directors") else ""
         score = f" | {item['match_pct']}% match" if show_scores else ""
         print(f"{item['rank']:>2}. {item['display_title']}")
-        print(f"    {item['rating']} ({item['votes']} votes) | {item['release_date']}{score}")
+        print(f"    {item['rating']} ({item['votes']} votes) | {item['release_date']}{dirs}{score}")
         print(f"    {genres} | {item['production']} | {reasons}")
         if item.get("imdb_link"):
             print(f"    {item['imdb_link']}")

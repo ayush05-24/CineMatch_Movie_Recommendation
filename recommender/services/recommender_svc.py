@@ -43,7 +43,7 @@ class RecommendationService:
     def _cache_key(prefix: str, payload: object) -> str:
         serialized = json.dumps(payload, sort_keys=True, default=str)
         digest = hashlib.blake2b(serialized.encode("utf-8"), digest_size=16).hexdigest()
-        return f"cm:{prefix}:v3:{digest}"
+        return f"cm:{prefix}:v31:{digest}"
 
     def search_movies(self, query: str, limit: int = 12) -> Dict[str, object]:
         """Autocomplete search with hybrid B-Tree + FTS5 trigram + SymDelete 'Did you mean?'."""
@@ -140,6 +140,11 @@ class RecommendationService:
         seed_indices: List[int] = []
         source_rows: List[Dict[str, object]] = []
         source_company_id: Optional[int] = None
+        source_company_ids: List[int] = []
+        source_director_id: Optional[int] = None
+        source_genre_mask: Optional[int] = None
+        source_runtime: Optional[int] = None
+        source_votes: Optional[int] = None
         source_year: Optional[int] = None
         source_lang_id: Optional[int] = None
         lexical_text = ""
@@ -152,9 +157,23 @@ class RecommendationService:
             seed_indices = idx_list
             rows_map = self.search_repo.fetch_rows_by_indices(seed_indices)
             source_rows = [rows_map[i] for i in seed_indices if i in rows_map]
-            lexical_text = " ".join(
-                f"{r['title']} {' '.join(r.get('keywords', [])[:4])}" for r in source_rows
-            )
+            lex_parts: List[str] = []
+            merged_genres = 0
+            min_src_votes = []
+            runtimes_src = []
+            for r in source_rows:
+                idx_r = int(r["idx"])
+                merged_genres |= int(self.store.genre_masks[idx_r])
+                min_src_votes.append(int(self.store.vote_counts[idx_r]))
+                if self.store.runtimes[idx_r] > 0:
+                    runtimes_src.append(int(self.store.runtimes[idx_r]))
+                dirs = r.get("directors", [])[:1]
+                kws = r.get("keywords", [])[:5]
+                lex_parts.append(f"{r['title']} {' '.join(dirs)} {' '.join(kws)}")
+            source_genre_mask = merged_genres if merged_genres else None
+            source_votes = max(min_src_votes) if min_src_votes else None
+            source_runtime = min(runtimes_src) if runtimes_src else None
+            lexical_text = " ".join(lex_parts)
 
         # Case 2: Single movie by TMDB ID or title
         elif spec.movie_id or spec.movie_title:
@@ -204,20 +223,29 @@ class RecommendationService:
             if not seed_indices or not source_rows:
                 return {"error": "Selected movie could not be loaded.", "suggestions": [], "suggestion_items": []}
 
+            seed_idx = seed_indices[0]
             primary = source_rows[0]
-            if int(self.store.has_semantic[seed_indices[0]]) == 0:
+            if int(self.store.has_semantic[seed_idx]) == 0:
                 return {
                     "error": f"'{primary['display_title']}' does not have enough plot or genre metadata in TMDB to compute semantic similarity.",
                     "suggestions": [],
                     "suggestion_items": [],
                 }
             source_year = primary.get("year") if isinstance(primary.get("year"), int) else None
-            company_name = str(primary.get("production") or "")
-            if company_name and company_name != "Independent":
-                source_company_id = self.store.company_id_from_name(company_name)
-            source_lang_id = int(self.store.lang_ids[seed_indices[0]])
-            kw_list = primary.get("keywords", [])[:5]
-            lexical_text = " ".join(kw_list) if kw_list else str(primary["title"])
+            source_company_ids = [int(c) for c in self.store.company_ids_mat[seed_idx] if int(c) >= 0]
+            source_company_id = source_company_ids[0] if source_company_ids else None
+            d_id = int(self.store.director_ids[seed_idx])
+            source_director_id = d_id if d_id >= 0 else None
+            source_genre_mask = int(self.store.genre_masks[seed_idx]) or None
+            source_runtime = int(self.store.runtimes[seed_idx]) or None
+            source_votes = int(self.store.vote_counts[seed_idx])
+            source_lang_id = int(self.store.lang_ids[seed_idx])
+
+            kw_list = primary.get("keywords", [])[:10]
+            dir_list = primary.get("directors", [])[:2]
+            co_list = primary.get("companies", [])[:2]
+            lexical_parts = list(kw_list) + list(dir_list) + list(co_list)
+            lexical_text = " ".join(lexical_parts) if lexical_parts else str(primary["title"])
 
         # Case 3: Pure Free-Text Mood / Plot query
         elif spec.mood_query:
@@ -230,7 +258,7 @@ class RecommendationService:
             self.store.indices_from_tmdb_ids(spec.exclude_ids)
         )
 
-        query_vec = self.scorer.build_query_vector(
+        query_vec, seed_vectors, dislike_vector = self.scorer.build_query_components(
             seed_indices=seed_indices,
             dislike_indices=dislike_indices,
             mood_query=spec.mood_query,
@@ -246,7 +274,10 @@ class RecommendationService:
             spec=spec,
             excluded_indices=exclude_indices,
             source_company_id=source_company_id,
+            source_company_ids=source_company_ids,
             lexical_query_text=lexical_text,
+            seed_vectors=seed_vectors,
+            dislike_vector=dislike_vector,
         )
 
         chosen_indices, chosen_sims = self.reranker.rerank_and_diversify(
@@ -256,6 +287,11 @@ class RecommendationService:
             spec=spec,
             source_year=source_year,
             source_company_id=source_company_id,
+            source_company_ids=source_company_ids,
+            source_director_id=source_director_id,
+            source_genre_mask=source_genre_mask,
+            source_runtime=source_runtime,
+            source_votes=source_votes,
             source_lang_id=source_lang_id,
         )
 

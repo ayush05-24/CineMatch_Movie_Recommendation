@@ -40,9 +40,13 @@ class EngineBundle:
         self.search_repo = SqliteSearchRepository(model_dir / "search.db")
         self.scorer = HybridScorer(self.store, self.search_repo)
         self.reranker = MultiStageReranker(self.store)
-        self.backend = (
-            "pq+int8-mmap" if self.store.embeddings_int8 is not None else "ivf-pq"
-        )
+        encoder = str(self.store.config.get("encoder") or "svd")
+        if self.store.embeddings_int8 is not None:
+            self.backend = f"{encoder}+int8-mmap"
+        elif self.store.core_embeddings_int8 is not None:
+            self.backend = f"{encoder}+core-int8+pq-mmap"
+        else:
+            self.backend = f"{encoder}+ivf-pq"
 
 
 class EngineRegistry:

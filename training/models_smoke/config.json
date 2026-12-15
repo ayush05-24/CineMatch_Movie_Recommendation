@@ -1,7 +1,9 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "profile": "smoke",
   "dataset": "TMDB_movie_dataset_v11.csv",
+  "encoder": "svd",
+  "encoder_model": "TruncatedSVD",
   "n_movies": 2000,
   "n_semantic_movies": 2000,
   "embedding_dim": 128,
@@ -9,6 +11,8 @@
   "pq_centroids": 256,
   "ivf_clusters": 32,
   "has_int8_embeddings": true,
+  "core_int8_n": 2000,
+  "has_imdb_credits": true,
   "bayesian_c": 6.7097,
   "bayesian_m": 100.0,
   "genres_vocab": [
@@ -59,5 +63,5 @@
   "adult_filtered": true,
   "gpu_used": false,
   "gpu_device": null,
-  "created_at": "2026-12-15T01:26:29.417809+00:00"
+  "created_at": "2026-12-15T05:41:15.927800+00:00"
 }

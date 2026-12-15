@@ -333,3 +333,24 @@ class WebAndAPIEndpointTests(TestCase):
         ) as mock_get_reg:
             app_cfg.ready()
             mock_get_reg.assert_not_called()
+
+    def test_directors_cast_and_co_studios_in_detail_and_api(self):
+        detail = self.client.get("/movies/27205/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Christopher Nolan")
+        self.assertContains(detail, "Leonardo DiCaprio")
+
+        api_detail = self.client.get("/api/v1/movies/27205/").json()["movie"]
+        self.assertIn("Christopher Nolan", api_detail["directors"])
+        self.assertIn("Leonardo DiCaprio", api_detail["cast"])
+        self.assertIn("Syncopy", api_detail["companies"])
+
+    def test_dual_affinity_blend_and_format_credibility_gating(self):
+        reg = get_registry()
+        bundle = reg.get_bundle(blocking=True)
+        svc = RecommendationService(bundle)
+        # Dual-affinity multi-seed query exercises per_seed matrix + reranker credibility gates
+        res = svc.recommend(QuerySpec(blend_ids=[27205, 157336], count=5))
+        self.assertEqual(len(res["recommendations"]), 5)
+        for rec in res["recommendations"]:
+            self.assertNotIn("Documentary", rec["genres"])

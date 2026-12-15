@@ -18,9 +18,9 @@ services:
       - key: MODEL_DIR
         value: "./training/models"
       - key: CATALOG_BUNDLE_URL
-        value: "https://github.com/ayush05-24/CineMatch_Movie_Recommendation/releases/download/v3.0.0-catalog/cinematch-catalog-v3.tar.gz"
+        value: "https://github.com/ayush05-24/CineMatch_Movie_Recommendation/releases/download/v3.1.0-catalog/cinematch-catalog-v3.1.tar.gz"
       - key: CATALOG_BUNDLE_SHA256
-        value: "94fabe44fda20d501b22cfcbac14905df4a936092bb05ff10311640c8684463a"
+        value: "4502fedd40d25335f8e5a4a0a4f0e282aaf82f28a430926b606c49df91d570ea"
       - key: MALLOC_ARENA_MAX
         value: "2"
       - key: OPENBLAS_NUM_THREADS

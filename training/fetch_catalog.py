@@ -48,6 +48,8 @@ def verify_directory_manifest(directory: Path) -> bool:
     for name in REQUIRED_FILES:
         if not (directory / name).exists():
             return False
+    if not ((directory / "mood_proj.npz").exists() or (directory / "mood_svd.npz").exists()):
+        return False
 
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -181,7 +183,7 @@ def main() -> None:
 
     pkg_p = sub.add_parser("package", help="Package a trained model directory into a Release .tar.gz.")
     pkg_p.add_argument("--model-dir", default="./training/models")
-    pkg_p.add_argument("--output", default="./dist/cinematch-catalog-v3.tar.gz")
+    pkg_p.add_argument("--output", default="./dist/cinematch-catalog-v3.1.tar.gz")
 
     verify_p = sub.add_parser("verify", help="Verify manifest SHA-256 checksums for a model directory.")
     verify_p.add_argument("--model-dir", default="./training/models")
