@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "profile": "smoke",
+  "n_movies": 2000,
+  "total_size_bytes": 14306055,
+  "files": {
+    "catalog_arrays.npz": {
+      "size_bytes": 61192,
+      "sha256": "27d7a2fbd00e155a9cea4c6919a2655b774d18b9a286bf66babb45bf00d021d2"
+    },
+    "config.json": {
+      "size_bytes": 1051,
+      "sha256": "e1c00d248a34ac7526f4f7f6100e8495ecea61f89736150f1e9260f08ed3e420"
+    },
+    "embeddings_int8.npy": {
+      "size_bytes": 256128,
+      "sha256": "5bada4868bf9a4705f9f23d2074c02c0bb9fb3b5917295fc4b9007598ce41735"
+    },
+    "ivf_centroids.npy": {
+      "size_bytes": 16512,
+      "sha256": "172eeb4a383dc9ec036ce70787a4c2474af21a1e35dd0eb4c4ed39f2baee6a03"
+    },
+    "ivf_indices.npy": {
+      "size_bytes": 8128,
+      "sha256": "f3129f2c33ee02246ead2113a941bf1f79292ef649df40aa2aaa24cb19924c5d"
+    },
+    "ivf_offsets.npy": {
+      "size_bytes": 260,
+      "sha256": "3a62c1dc3d9a4815fe1f287e61ebeacb9f28700ccd7c3d0c6435e146a4e35c36"
+    },
+    "mood_svd.npz": {
+      "size_bytes": 2358879,
+      "sha256": "1a338e7cb33058a167a9335dc917c218746732a2c3c4e1619a870464ccf89e49"
+    },
+    "mood_tfidf_vocab.json": {
+      "size_bytes": 271553,
+      "sha256": "0ea2eacc2651447c5af3dd05777eb515159b91eb1d0f08be5974dbc967ae2675"
+    },
+    "pq_codebooks.npy": {
+      "size_bytes": 131200,
+      "sha256": "c1ee4078505e7926c5595108b856243bb5dd344914f6b34a0fff1aaecc1c73bd"
+    },
+    "pq_codes.npy": {
+      "size_bytes": 64128,
+      "sha256": "2a88c2be26e3d6af4199ba041a2df67fc8fd0802289589a30f123d5ef2a18180"
+    },
+    "search.db": {
+      "size_bytes": 11137024,
+      "sha256": "13f782b932d0ea05e23a652c38ffb2464f3002050717f08f87bae0aaa7e375bd"
+    }
+  }
+}
