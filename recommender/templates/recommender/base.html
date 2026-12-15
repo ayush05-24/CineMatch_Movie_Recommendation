@@ -4,42 +4,94 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="{% block meta_description %}Movie discovery and recommendation system{% endblock %}">
-    <title>{% block title %}CineMatch: AI-Powered Movie Recommender{% endblock %}</title>
+    <meta name="description" content="{% block meta_description %}CineMatch — Cinema discovery and semantic movie recommendations across over a million TMDB films.{% endblock %}">
+    <title>{% block title %}CineMatch — Cinema Discovery{% endblock %}</title>
     <link rel="shortcut icon" href="{% static 'logo.ico' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
-    <div class="site-shell">
-        <header class="site-topbar">
-            <div class="site-topbar__inner">
+    <div class="app-shell">
+        <header class="topbar" data-topbar>
+            <div class="topbar__inner">
                 <a href="/" class="brand">
-                    <span class="brand__mark">
-                        <img src="{% static 'logo1.png' %}" alt="CineMatch: AI-Powered Movie Recommender logo" class="brand__logo">
-                    </span>
-                    <span class="brand__text">
-                        <span class="brand__eyebrow">Discovery Engine</span>
-                        <span class="brand__title">CineMatch: AI-Powered Movie Recommender</span>
-                    </span>
+                    <svg class="brand__mark-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="2" y="4" width="20" height="16" rx="2.5" stroke="#e50914" stroke-width="2"/>
+                        <path d="M10 9.2L15.5 12L10 14.8V9.2Z" fill="#e50914"/>
+                    </svg>
+                    <span class="brand__wordmark">CINEMATCH</span>
                 </a>
-                <div class="topbar-actions">
+
+                <nav class="topnav" aria-label="Primary navigation">
+                    <a href="/#discover" class="topnav__link">Discover</a>
+                    <a href="/#search-console" class="topnav__link" data-nav-mode="blend">Blend Films</a>
+                    <a href="/#search-console" class="topnav__link" data-nav-mode="mood">Mood Search</a>
+                </nav>
+
+                <div class="topbar__actions">
                     {% block topbar_actions %}{% endblock %}
+                    <button type="button" class="watchlist-trigger" data-watchlist-open aria-label="Open My List">
+                        <span class="watchlist-trigger__icon" aria-hidden="true">&#9776;</span>
+                        <span>My List</span>
+                        <span class="watchlist-trigger__count" data-watchlist-count>0</span>
+                    </button>
                 </div>
             </div>
         </header>
 
         {% block content %}{% endblock %}
 
-        <footer class="footer">
-            <div class="footer__inner">
-                <p>Built for practical movie discovery with a TMDB-trained recommendation engine.</p>
+        <footer class="site-footer">
+            <div class="site-footer__inner">
+                <div class="site-footer__brand">
+                    <span class="brand__wordmark brand__wordmark--sm">CINEMATCH</span>
+                    <span class="site-footer__copy">TMDB Semantic &amp; Hybrid Cinema Discovery</span>
+                </div>
+                <div class="site-footer__links">
+                    <a href="/">Home</a>
+                    <a href="/recommendations/?movie=Inception">Sample Search</a>
+                    <a href="/api/health/">Health</a>
+                </div>
             </div>
         </footer>
     </div>
-    <script src="{% static 'js/app.js' %}"></script>
+
+    <!-- Watchlist & Session Taste Slide-Over Drawer -->
+    <aside class="drawer" data-watchlist-drawer aria-hidden="true" aria-labelledby="watchlist-title">
+        <div class="drawer__backdrop" data-watchlist-close></div>
+        <div class="drawer__panel" role="dialog" aria-modal="true">
+            <div class="drawer__header">
+                <div>
+                    <p class="eyebrow-tag">Personal Queue</p>
+                    <h2 id="watchlist-title" class="drawer__title">My List</h2>
+                </div>
+                <button type="button" class="icon-btn" data-watchlist-close aria-label="Close My List">&times;</button>
+            </div>
+            <div class="drawer__toolbar">
+                <button type="button" class="btn btn--primary btn--sm" data-watchlist-recommend>Recommend From My List</button>
+                <button type="button" class="btn btn--ghost btn--sm" data-watchlist-export>Export JSON</button>
+                <button type="button" class="btn btn--ghost btn--sm" data-watchlist-clear>Clear</button>
+            </div>
+            <label class="drawer__toggle">
+                <input type="checkbox" data-exclude-watchlist>
+                <span>Hide films already in My List from recommendations</span>
+            </label>
+            <div class="drawer__list" data-watchlist-items></div>
+        </div>
+    </aside>
+
+    <!-- Quick Movie Detail Modal -->
+    <div class="modal" data-detail-modal aria-hidden="true">
+        <div class="modal__backdrop" data-modal-close></div>
+        <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="modal-movie-title">
+            <button type="button" class="icon-btn modal__close" data-modal-close aria-label="Close movie details">&times;</button>
+            <div class="modal__content" data-modal-body></div>
+        </div>
+    </div>
+
+    <script src="{% static 'js/app.js' %}" defer></script>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

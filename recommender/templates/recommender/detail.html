@@ -1,0 +1,127 @@
+{% extends "recommender/base.html" %}
+
+{% block title %}{{ movie.display_title }} — CineMatch{% endblock %}
+
+{% block topbar_actions %}
+<a href="/" class="btn btn--ghost btn--sm">Discover</a>
+{% endblock %}
+
+{% block content %}
+<main class="page-main detail-page">
+    <section class="source-hero source-hero--detail">
+        {% if movie.backdrop_url %}
+        <img src="{{ movie.backdrop_url }}" alt="" class="source-hero__bg">
+        {% endif %}
+        <div class="source-hero__scrim"></div>
+
+        <div class="detail-hero__grid">
+            <div class="detail-hero__poster">
+                <div class="poster-frame poster-frame--2x3">
+                    {% if movie.poster_url %}
+                    <img src="{{ movie.poster_url }}" alt="{{ movie.display_title }}" class="poster-img">
+                    {% else %}
+                    <div class="poster-fallback"><span>{{ movie.title }}</span></div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="detail-hero__info">
+                <p class="eyebrow-tag">TMDB CATALOG #{{ movie.id }}</p>
+                <h1 class="results-title">{{ movie.display_title }}</h1>
+                {% if movie.tagline %}
+                <p class="detail-tagline">&ldquo;{{ movie.tagline }}&rdquo;</p>
+                {% endif %}
+
+                <div class="source-facts">
+                    <div class="fact-chip">
+                        <span class="fact-chip__label">Rating</span>
+                        <span class="fact-chip__val">&#9733; {{ movie.rating }} ({{ movie.votes }} votes)</span>
+                    </div>
+                    <div class="fact-chip">
+                        <span class="fact-chip__label">Release</span>
+                        <span class="fact-chip__val">{{ movie.release_date }}</span>
+                    </div>
+                    {% if movie.runtime %}
+                    <div class="fact-chip">
+                        <span class="fact-chip__label">Runtime</span>
+                        <span class="fact-chip__val">{{ movie.runtime }} min</span>
+                    </div>
+                    {% endif %}
+                    <div class="fact-chip">
+                        <span class="fact-chip__label">Studio</span>
+                        <span class="fact-chip__val">{{ movie.production }}</span>
+                    </div>
+                </div>
+
+                <div class="genre-tags">
+                    {% for g in movie.genres %}
+                    <span class="genre-tag">{{ g }}</span>
+                    {% endfor %}
+                    {% for kw in movie.keywords|slice:":6" %}
+                    <span class="xai-pill">{{ kw }}</span>
+                    {% endfor %}
+                </div>
+
+                <p class="detail-overview">{{ movie.overview }}</p>
+
+                <div class="detail-actions">
+                    <a href="{% url 'recommender:recommendations' %}?movie_id={{ movie.id }}" class="btn btn--primary">Find Similar Films</a>
+                    <button
+                        type="button"
+                        class="btn btn--surface"
+                        data-watchlist-toggle="{{ movie.id }}"
+                        data-movie-id="{{ movie.id }}"
+                        data-movie-title="{{ movie.display_title }}"
+                        data-movie-poster="{{ movie.poster_thumb|default:'' }}"
+                        data-movie-year="{{ movie.release_date }}"
+                        data-movie-rating="{{ movie.rating_num }}"
+                    >+ Add to My List</button>
+                    {% if movie.imdb_link %}
+                    <a href="{{ movie.imdb_link }}" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">IMDb</a>
+                    {% endif %}
+                    {% if movie.homepage %}
+                    <a href="{{ movie.homepage }}" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">Official Site</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {% if similar_movies %}
+    <section class="results-section">
+        <div class="shelf-header">
+            <h2 class="shelf-title">More Films Like {{ movie.title }}</h2>
+            <a href="{% url 'recommender:recommendations' %}?movie_id={{ movie.id }}" class="micro-link">Explore Full Results &rarr;</a>
+        </div>
+        <div class="results-grid">
+            {% for item in similar_movies %}
+            <article class="movie-card" data-movie-id="{{ item.id }}" data-movie-title="{{ item.display_title }}" data-movie-poster="{{ item.poster_thumb|default:'' }}" data-movie-year="{{ item.release_date }}" data-movie-rating="{{ item.rating_num }}">
+                <a href="{% url 'recommender:movie_detail' item.id %}" class="movie-card__poster-wrap">
+                    <div class="poster-frame poster-frame--2x3">
+                        {% if item.poster_url %}
+                        <img src="{{ item.poster_url }}" alt="{{ item.display_title }}" loading="lazy" decoding="async" class="poster-img">
+                        {% else %}
+                        <div class="poster-fallback"><span>{{ item.title }}</span></div>
+                        {% endif %}
+                        <span class="poster-badge poster-badge--match">{{ item.match_pct }}% Match</span>
+                        <span class="poster-badge poster-badge--rating">&#9733; {{ item.rating_num }}</span>
+                    </div>
+                </a>
+                <div class="movie-card__body">
+                    <h3 class="movie-card__title">
+                        <a href="{% url 'recommender:movie_detail' item.id %}">{{ item.display_title }}</a>
+                    </h3>
+                    <p class="movie-card__meta">{{ item.release_date }} &middot; {{ item.genres|slice:":2"|join:", " }}</p>
+                    <p class="movie-card__synopsis">{{ item.description }}</p>
+                    <div class="movie-card__actions">
+                        <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="btn btn--primary btn--sm">More Like This</a>
+                        <button type="button" class="btn btn--ghost btn--sm" data-watchlist-toggle="{{ item.id }}">+ List</button>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</main>
+{% endblock %}

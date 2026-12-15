@@ -1,129 +1,298 @@
 {% extends "recommender/base.html" %}
 {% load static %}
 
-{% block title %}CineMatch: AI-Powered Movie Recommender{% endblock %}
-{% block meta_description %}Search for a movie and get high-quality recommendations from a TMDB-trained model.{% endblock %}
-
-{% block topbar_actions %}
-<div class="status-pill" data-model-badge data-state="{{ model_status|default:'loading' }}">
-    <span class="status-pill__dot"></span>
-    <span>{% if model_status == "ready" %}Model ready{% else %}Loading model{% endif %}</span>
-</div>
-{% if total_movies %}
-<div class="stat-pill">{{ total_movies }} titles loaded</div>
-{% endif %}
-{% endblock %}
+{% block title %}CineMatch — Discover Films Worth Watching{% endblock %}
 
 {% block content %}
-<div class="loading-overlay {% if model_status == 'ready' %}is-hidden{% endif %}" data-loading-overlay>
-    <div class="loading-card">
-        <h2>Preparing the recommendation model</h2>
-        <p class="panel-note">The app loads the trained catalog once and then keeps search and recommendation requests fast.</p>
-        <div class="loading-bar">
-            <div class="loading-bar__fill" data-loading-progress></div>
+<main class="page-main">
+    <!-- Cinematic Full-Bleed Backdrop Spotlight + Search Console -->
+    <section class="hero-cinema" id="search-console">
+        <div class="hero-cinema__media" aria-hidden="true">
+            {% with first_spot=spotlights|first %}
+            {% if first_spot and first_spot.backdrop_url %}
+            <img src="{{ first_spot.backdrop_url }}" alt="" class="hero-cinema__backdrop" data-spotlight-img>
+            {% endif %}
+            {% endwith %}
+            <div class="hero-cinema__vignette"></div>
         </div>
-        <p class="loading-meta"><span data-loading-text>0%</span> complete</p>
-    </div>
-</div>
 
-<main class="page-section main-content">
-    <section class="hero">
-        <div class="hero-copy" data-reveal>
-            <div class="eyebrow">Recommendation workflow</div>
-            <h1 class="hero-title">Find the next film worth your time.</h1>
-            <p class="hero-lead">
-                Search any title in the catalog and the app will surface nearby films using a trained
-                content model built from genres, keywords, production data, and plot text.
-            </p>
-            <div class="hero-metrics">
-                <div class="mini-chip">
-                    <span class="mini-chip__dot"></span>
-                    <span>{{ total_movies|default:"0" }} titles in the active model</span>
-                </div>
-                <div class="mini-chip">
-                    <span class="mini-chip__dot"></span>
-                    <span>API-backed autocomplete</span>
-                </div>
-                <div class="mini-chip">
-                    <span class="mini-chip__dot"></span>
-                    <span>Quality-filtered results</span>
-                </div>
+        <div class="hero-cinema__inner">
+            <div class="hero-cinema__intro">
+                {% with first_spot=spotlights|first %}
+                {% if first_spot %}
+                <p class="spotlight-meta" data-spotlight-meta>
+                    <span class="badge-live">CATALOG SPOTLIGHT</span>
+                    <span>{{ first_spot.display_title }}</span>
+                    <span>&bull;</span>
+                    <span>{{ first_spot.release_date }}</span>
+                    <span>&bull;</span>
+                    <span class="star-accent">&#9733; {{ first_spot.rating_num }}</span>
+                </p>
+                {% else %}
+                <p class="spotlight-meta">
+                    <span class="badge-live">CINEMA DISCOVERY</span>
+                    <span>Semantic &amp; Hybrid Film Search</span>
+                </p>
+                {% endif %}
+                {% endwith %}
+
+                <h1 class="hero-cinema__title">Find your next film obsession.</h1>
+                <p class="hero-cinema__lead">
+                    Search across {{ total_movies_display|default:"1.2M+" }} films by title, blend multiple favorites together, or describe the exact mood you want tonight.
+                </p>
             </div>
-        </div>
 
-        <div class="hero-stack">
-            <aside class="surface-card" data-reveal style="display: flex; flex-direction: column; justify-content: center;">
-                <div class="surface-card__kicker">Curated experience</div>
-                <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.03em; margin-bottom: 0.5rem;">Search, compare, and explore from a cleaner recommendation flow.</h2>
-                <p class="section-copy" style="font-size: 1.05rem;">The catalog is server-backed, the search suggestions are interactive, and the layout is tuned for desktop and mobile browsing.</p>
-            </aside>
-
-            <aside class="hero-panel" data-reveal>
-                <div class="search-panel__title">
-                    <div>
-                        <h2>Start with one title</h2>
-                        <p>Autocomplete queries the server directly, so the page stays lightweight even with a large model.</p>
-                    </div>
-                    <div class="status-pill" data-state="{{ model_status|default:'loading' }}">
-                        <span class="status-pill__dot"></span>
-                        <span>{% if model_status == "ready" %}Live{% else %}Booting{% endif %}</span>
-                    </div>
+            <div class="search-console" data-search-console data-model-status="{{ model_status|default:'loading' }}">
+                <div class="mode-tabs" role="tablist" aria-label="Discovery mode">
+                    <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode-tab="title">By Film</button>
+                    <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode-tab="blend">Blend Films</button>
+                    <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode-tab="mood">By Mood or Plot</button>
                 </div>
 
-                <form method="post" class="search-form" data-search-form>
-                    {% csrf_token %}
-                    <div class="field">
-                        <label for="movie_name">Movie title</label>
-                        <input
-                            id="movie_name"
-                            name="movie_name"
-                            type="text"
-                            value="{{ input_movie_name|default:'' }}"
-                            placeholder="Try Inception, Interstellar, Parasite..."
-                            autocomplete="off"
-                            data-autocomplete-input
-                            data-endpoint="/api/search/"
-                            required
-                        >
-                        <div class="suggestion-list" data-suggestions></div>
+                <form method="get" action="{% url 'recommender:recommendations' %}" class="console-form" data-search-form>
+                    <input type="hidden" name="movie_id" value="" data-movie-id-input>
+                    <input type="hidden" name="blend_ids" value="" data-blend-ids-input>
+                    <input type="hidden" name="exclude_ids" value="" data-exclude-ids-input>
+                    <input type="hidden" name="dislike_ids" value="" data-dislike-ids-input>
+
+                    <!-- Single Film Input -->
+                    <div class="console-pane is-active" data-mode-pane="title">
+                        <div class="search-input-wrap">
+                            <label for="movie_name" class="sr-only">Search by movie title</label>
+                            <input
+                                id="movie_name"
+                                name="movie"
+                                type="text"
+                                class="search-input"
+                                value="{{ input_movie_name|default:'' }}"
+                                placeholder="Type any film title (e.g., Inception, Spirited Away, RoboCop 1987)..."
+                                autocomplete="off"
+                                role="combobox"
+                                aria-autocomplete="list"
+                                aria-expanded="false"
+                                aria-controls="ac-listbox"
+                                data-autocomplete-input
+                                data-endpoint="/api/v1/search/"
+                            >
+                            <button type="submit" class="btn btn--primary search-submit" data-search-button>Find Matches</button>
+                        </div>
+                        <div id="ac-listbox" class="ac-dropdown" role="listbox" data-suggestions></div>
                     </div>
-                    <div class="field-actions">
-                        <button type="submit" class="button" data-search-button>Get recommendations</button>
-                        <span class="helper-text">The app applies a baseline rating filter for cleaner results.</span>
+
+                    <!-- Multi-Film Blender Pane -->
+                    <div class="console-pane" data-mode-pane="blend">
+                        <div class="blend-chips" data-blend-chips>
+                            <span class="blend-placeholder">Add 2 to 5 films to compute a hybrid taste blend...</span>
+                        </div>
+                        <div class="search-input-wrap">
+                            <label for="blend_search" class="sr-only">Add films to blend</label>
+                            <input
+                                id="blend_search"
+                                type="text"
+                                class="search-input"
+                                placeholder="Search and click films to add to your blend..."
+                                autocomplete="off"
+                                data-blend-input
+                                data-endpoint="/api/v1/search/"
+                            >
+                            <button type="submit" class="btn btn--primary search-submit">Blend Matches</button>
+                        </div>
+                        <div class="ac-dropdown" role="listbox" data-blend-suggestions></div>
+                    </div>
+
+                    <!-- Free-Text Mood/Plot Search Pane -->
+                    <div class="console-pane" data-mode-pane="mood">
+                        <div class="search-input-wrap">
+                            <label for="mood_query" class="sr-only">Describe a mood or plot</label>
+                            <input
+                                id="mood_query"
+                                name="mood"
+                                type="text"
+                                class="search-input"
+                                value="{{ input_mood|default:'' }}"
+                                placeholder="Describe a vibe, setting, or plot (e.g., rainy 90s neo-noir detective thriller)..."
+                                data-mood-input
+                            >
+                            <button type="submit" class="btn btn--primary search-submit">Explore Vibe</button>
+                        </div>
+                        <div class="mood-prompts">
+                            <span class="mood-prompts__label">Try:</span>
+                            <button type="button" class="prompt-pill" data-mood-preset="mind-bending space exploration and time dilation">Space &amp; time dilation</button>
+                            <button type="button" class="prompt-pill" data-mood-preset="cozy animated fantasy adventure with magical spirits">Cozy magical animation</button>
+                            <button type="button" class="prompt-pill" data-mood-preset="gritty 90s neo-noir detective thriller in rain">90s neo-noir detective</button>
+                            <button type="button" class="prompt-pill" data-mood-preset="clever heist crew with twists and sharp dialogue">Clever heist twists</button>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible Filters Bar -->
+                    <div class="filters-bar">
+                        <button type="button" class="filters-toggle" data-filters-toggle aria-expanded="false">
+                            <span>Refine Results</span>
+                            <span class="filters-toggle__chevron" aria-hidden="true">&#9662;</span>
+                        </button>
+                        <div class="quick-stats">
+                            {% if total_movies %}
+                            <span>{{ total_movies_display }} titles indexed</span>
+                            {% endif %}
+                            <span class="warmup-status {% if model_status == 'ready' %}is-hidden{% endif %}" data-warmup-pill>
+                                Warming catalog (<span data-warmup-pct>0%</span>)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="filters-drawer" data-filters-drawer>
+                        <div class="filter-field">
+                            <label for="f_mode">Ranking Style</label>
+                            <select id="f_mode" name="mode">
+                                <option value="balanced" selected>Balanced (Recommended)</option>
+                                <option value="hidden_gems">Hidden Gems</option>
+                                <option value="critics">Critically Acclaimed</option>
+                                <option value="pure_similarity">Pure Semantic Match</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_genre">Genre</label>
+                            <select id="f_genre" name="genres">
+                                <option value="">All Genres</option>
+                                {% for g in genres_vocab %}
+                                <option value="{{ g }}">{{ g }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_rating">Min Rating</label>
+                            <select id="f_rating" name="min_rating">
+                                <option value="">Any Rating</option>
+                                <option value="5.5">5.5+ / 10</option>
+                                <option value="6.0" selected>6.0+ / 10</option>
+                                <option value="7.0">7.0+ / 10</option>
+                                <option value="8.0">8.0+ / 10</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_min_year">From Year</label>
+                            <input id="f_min_year" name="min_year" type="number" min="1888" max="2035" placeholder="e.g. 1990">
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_max_year">To Year</label>
+                            <input id="f_max_year" name="max_year" type="number" min="1888" max="2035" placeholder="e.g. 2025">
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_runtime">Max Runtime</label>
+                            <select id="f_runtime" name="max_runtime">
+                                <option value="">Any Length</option>
+                                <option value="95">Under 95 min</option>
+                                <option value="125">Under 125 min</option>
+                                <option value="160">Under 160 min</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_lang">Language</label>
+                            <select id="f_lang" name="language">
+                                <option value="">All Languages</option>
+                                {% for lang in languages_vocab %}
+                                <option value="{{ lang }}">{{ lang|upper }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="f_count">Results</label>
+                            <select id="f_count" name="count">
+                                <option value="12">12 films</option>
+                                <option value="15" selected>15 films</option>
+                                <option value="24">24 films</option>
+                                <option value="36">36 films</option>
+                            </select>
+                        </div>
                     </div>
                 </form>
 
                 {% if error_message %}
-                <div class="alert">{{ error_message }}</div>
-                {% endif %}
-
-                {% if suggestions %}
-                <div class="suggestion-cluster">
-                    {% for suggestion in suggestions %}
-                    <a href="#" class="suggestion-chip" onclick="document.getElementById('movie_name').value='{{ suggestion|escapejs }}'; return false;">{{ suggestion }}</a>
-                    {% endfor %}
+                <div class="alert-banner" role="alert">
+                    <p>{{ error_message }}</p>
+                    {% if suggestion_items %}
+                    <div class="did-you-mean-row">
+                        <span>Did you mean:</span>
+                        {% for item in suggestion_items %}
+                        <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="dym-chip">
+                            {{ item.display_title }}{% if item.rating %} &middot; &#9733; {{ item.rating }}{% endif %}
+                        </a>
+                        {% endfor %}
+                    </div>
+                    {% elif suggestions %}
+                    <div class="did-you-mean-row">
+                        <span>Did you mean:</span>
+                        {% for suggestion in suggestions %}
+                        <a href="{% url 'recommender:recommendations' %}?movie={{ suggestion|urlencode }}" class="dym-chip">{{ suggestion }}</a>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                 </div>
                 {% endif %}
-            </aside>
+            </div>
         </div>
     </section>
 
-    <section class="feature-grid">
-        <article class="surface-card" data-reveal>
-            <div class="surface-card__kicker">Search</div>
-            <h3 class="card-title">Fast title lookup</h3>
-            <p class="section-copy">Autocomplete hits the server directly instead of shipping the full title list into the browser.</p>
-        </article>
-        <article class="surface-card" data-reveal>
-            <div class="surface-card__kicker">Model</div>
-            <h3 class="card-title">Large-catalog embeddings</h3>
-            <p class="section-copy">The trained model stores compact normalized embeddings rather than an impractical full similarity matrix.</p>
-        </article>
-        <article class="surface-card" data-reveal>
-            <div class="surface-card__kicker">Results</div>
-            <h3 class="card-title">Recommendation quality controls</h3>
-            <p class="section-copy">The user-facing flow keeps the full trained catalog but filters out weak low-rated matches by default.</p>
-        </article>
+    <!-- Personalized Session Shelf (Populated automatically from localStorage Watchlist / Likes) -->
+    <section class="shelf-section is-hidden" data-session-shelf>
+        <div class="shelf-header">
+            <div>
+                <p class="eyebrow-tag">Live Taste Profile</p>
+                <h2 class="shelf-title">Picked For Your Session</h2>
+            </div>
+        </div>
+        <div class="poster-rail" data-session-rail></div>
     </section>
+
+    <!-- Curated Catalog Discovery Shelves -->
+    <div id="discover" class="shelves-stack">
+        {% for shelf in shelves %}
+        {% if shelf.items %}
+        <section class="shelf-section">
+            <div class="shelf-header">
+                <div>
+                    <h2 class="shelf-title">{{ shelf.title }}</h2>
+                    <p class="shelf-subtitle">{{ shelf.subtitle }}</p>
+                </div>
+                <div class="rail-controls">
+                    <button type="button" class="rail-btn" data-rail-prev="{{ shelf.id }}" aria-label="Scroll {{ shelf.title }} left">&#8249;</button>
+                    <button type="button" class="rail-btn" data-rail-next="{{ shelf.id }}" aria-label="Scroll {{ shelf.title }} right">&#8250;</button>
+                </div>
+            </div>
+            <div class="poster-rail" data-rail="{{ shelf.id }}">
+                {% for item in shelf.items %}
+                <article class="rail-card" data-movie-id="{{ item.id }}" data-movie-title="{{ item.display_title }}" data-movie-poster="{{ item.poster_thumb|default:'' }}" data-movie-year="{{ item.release_date }}" data-movie-rating="{{ item.rating_num }}">
+                    <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="rail-card__poster-link">
+                        <div class="poster-frame poster-frame--2x3">
+                            {% if item.poster_url %}
+                            <img src="{{ item.poster_url }}" alt="{{ item.display_title }}" loading="lazy" decoding="async" class="poster-img">
+                            {% else %}
+                            <div class="poster-fallback"><span>{{ item.title }}</span></div>
+                            {% endif %}
+                            <span class="poster-badge poster-badge--rating">&#9733; {{ item.rating_num }}</span>
+                        </div>
+                    </a>
+                    <div class="rail-card__meta">
+                        <h3 class="rail-card__title">
+                            <a href="{% url 'recommender:movie_detail' item.id %}">{{ item.display_title }}</a>
+                        </h3>
+                        <p class="rail-card__sub">
+                            <span>{{ item.release_date }}</span>
+                            {% if item.runtime %}<span>&middot; {{ item.runtime }}m</span>{% endif %}
+                            <span>&middot; {{ item.language }}</span>
+                        </p>
+                        <div class="rail-card__actions">
+                            <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="micro-link">Similar</a>
+                            <button type="button" class="micro-btn" data-detail-open="{{ item.id }}">Details</button>
+                            <button type="button" class="micro-btn" data-watchlist-toggle="{{ item.id }}">+ List</button>
+                        </div>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+        {% endfor %}
+    </div>
 </main>
 {% endblock %}

@@ -1,16 +1,18 @@
 {% extends "recommender/base.html" %}
 
-{% block title %}Application Error{% endblock %}
+{% block title %}{{ error_title|default:"Error" }} — CineMatch{% endblock %}
+
 {% block topbar_actions %}
-<a href="/" class="button-link">Back home</a>
+<a href="/" class="btn btn--ghost btn--sm">Back Home</a>
 {% endblock %}
 
 {% block content %}
-<main class="page-section">
-    <section class="empty-state" data-reveal>
-        <div class="eyebrow">Application status</div>
-        <h2>Something interrupted the request</h2>
-        <p>{{ error_message|default:"An unexpected error occurred. Please retry the request." }}</p>
+<main class="page-main">
+    <section class="empty-panel">
+        <p class="eyebrow-tag">HTTP {{ status_code|default:"500" }}</p>
+        <h1 class="results-title">{{ error_title|default:"Something Interrupted Playback" }}</h1>
+        <p class="results-sub">{{ error_message|default:"An unexpected error occurred. Please retry the request." }}</p>
+        <a href="/" class="btn btn--primary">Return to CineMatch</a>
     </section>
 </main>
 {% endblock %}
