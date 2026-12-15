@@ -1,47 +1,33 @@
 # CineMatch: Project Workflow
 
-This document outlines the workflow and architecture of CineMatch, detailing how data flows from a raw CSV file to a polished web interface.
+This document outlines the end-to-end data flow from raw TMDB CSV ingestion to live low-latency recommendations and search.
 
-## System Architecture
-
-The recommendation system consists of three primary components:
-
-1. **Training Pipeline**: Ingests dataset, extracts features, builds TF-IDF matrix, applies SVD, and saves embeddings.
-2. **Recommendation Engine**: A shared backend that loads artifacts to compute similarities and rerank results based on quality signals.
-3. **Django Web Application**: The front-facing interface that exposes API endpoints, background tasks, and renders the UI.
-
-### Workflow Diagram
+## High-Level Data Flow
 
 ```mermaid
-graph TD
-    A[TMDB Dataset CSV] -->|Feature Engineering| B(TF-IDF Vectorization)
-    B -->|Dimensionality Reduction| C(Truncated SVD)
-    C -->|Normalization & Saving| D[(Model Artifacts: Embeddings, Metadata)]
-    
-    D -.->|Background Loading| E[Django Web App API]
-    E -->|Search Query| F{Recommendation Engine}
-    F -->|Calculate Cosine Similarity| G[Raw Candidates]
-    G -->|Quality Reranking| H[Final Recommendations]
-    H -->|Render| I[Web UI Results]
+flowchart TD
+    A["TMDB_movie_dataset_v11.csv (1.41M rows)"] --> B["Clean, ID Dedup, SafeSearch (adult=False)"]
+    B --> C["TF-IDF + Batched 384-d TruncatedSVD"]
+    C --> D["IVF (1024) + PQ (M=64) + Columnar NumPy + Safe Mood Weights"]
+    B --> E["SQLite search.db (B-Tree Prefix, FTS5 Trigram, BM25, SymDelete)"]
+    D & E --> F["SHA-256 manifest.json + GitHub Release Bundle"]
+
+    F -.->|"Render buildCommand / Local Load"| G["EngineRegistry (Thread-Safe RLock)"]
+    G --> H["DRF /api/v1/ & Django Web Views"]
+    H -->|"Query / Typo / Mood"| I["TitleResolver + HybridScorer + MultiStageReranker"]
+    I -->|"Top-K + XAI Reasons"| J["Netflix-Themed Cinema UI"]
 ```
 
+## Stage Breakdown
 
-## Data Flow Breakdown
-
-### 1. Training Phase
-- **Data Loading**: Reads `data/TMDB_movie_dataset_v11.csv`.
-- **Cleaning**: Filters for released movies with a minimum number of votes.
-- **Feature Engineering**: Combines genres, keywords, overview, tagline, language, and decade into a weighted "text soup".
-- **Vectorization**: Uses `TfidfVectorizer` to convert text into numerical format.
-- **Dimensionality Reduction**: Uses `TruncatedSVD` to reduce feature space (e.g., 384 components) to prevent memory issues with a large catalog.
-- **Artifact Generation**: Saves normalized embeddings, metadata, and JSON mapping files to the `training/models` directory.
-
-### 2. Runtime Phase (Backend)
-- **Startup**: Django initializes and begins loading the 113,152 movie embeddings into memory (or GPU if available) via a background thread to ensure fast boot times.
-- **Search API (`/api/search/`)**: Provides fast autocomplete results based on title matching.
-- **Inference**: When a user selects a movie, the engine retrieves its embedding, calculates similarity against all other embeddings, and extracts the nearest neighbors.
-- **Reranking**: The nearest neighbors are reranked using a blended score incorporating similarity, TMDB rating, popularity, and vote count to ensure high-quality recommendations instead of obscure niche matches.
-
-### 3. Frontend Experience
-- **UI Interaction**: The frontend, built with HTML/CSS/JS, makes asynchronous requests to the Django backend.
-- **Display**: Results are rendered beautifully with poster images, overview snippets, and similarity scores.
+1. **Offline Training (`training/train.py`):**
+   - Deduplicates by TMDB `id`, removes `139,317` adult titles, preserves classic remakes via `Title (Year)`, and computes IMDb Bayesian ratings across `1,217,864` Released films.
+   - Fits TF-IDF (`30,000` terms) and 384-d `TruncatedSVD` across `1,075,678` semantic-rich films, then quantizes via IVF + `PQ M=64` (`74.3 MB`).
+   - Emits pickle-free JSON/NumPy weights for mood projection and builds disk-backed `search.db`.
+2. **Runtime Search & `"Did You Mean?"` (`0.5–1.3 ms` P50):**
+   - Tier 1 executes a B-Tree range scan on normalized `title_norm` and `orig_norm`.
+   - Tier 2/3 checks `int64`-hashed SymDelete + Damerau-Levenshtein on low-hit/typo queries (`incepton` -> *Inception*, `avengres` -> *The Avengers*, `shawshnk redemption` -> *The Shawshank Redemption*) and falls back to FTS5 trigram for mid-title substrings.
+3. **Hybrid Retrieval & Multi-Stage Reranking (`~124 ms` P50 across 1.22M):**
+   - Applies $O(1)$ NumPy boolean & `uint32` genre-bitmask pre-filtering.
+   - Scores masked subsets or top IVF probes via PQ Asymmetric Distance LUTs, fused with scoped keyword BM25 via **Reciprocal Rank Fusion (RRF)**.
+   - Reranks per discovery mode (*Balanced*, *Hidden Gems*, *Critically Acclaimed*, *Pure Match*), applies **Maximal Marginal Relevance (MMR)** + franchise anti-clumping, and generates **XAI match pills** from hydrated SQLite rows.
