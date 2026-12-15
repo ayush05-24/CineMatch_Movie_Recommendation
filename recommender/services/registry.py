@@ -46,15 +46,43 @@ class EngineBundle:
 
 
 class EngineRegistry:
-    """Thread-safe singleton coordinator for background engine initialization."""
+    """Thread-safe, fork-safe singleton coordinator for engine initialization."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self._ready_event = threading.Event()
+        self._owner_pid: int = os.getpid()
         self._bundle: Optional[EngineBundle] = None
         self._loading: bool = False
         self._progress: int = 0
         self._error: Optional[str] = None
         self._thread: Optional[threading.Thread] = None
+
+    def _on_fork_child(self) -> None:
+        """
+        POSIX fork() clones memory without copying background threads.
+        Reset locks, events, and any in-flight parent loading state in the child process.
+        """
+        self._lock = threading.RLock()
+        self._ready_event = threading.Event()
+        self._owner_pid = os.getpid()
+        if self._bundle is not None:
+            # Drop inherited sqlite threading.local handles in child worker; keep read-only arrays.
+            self._bundle.search_repo._local = threading.local()
+            self._loading = False
+            self._progress = 100
+            self._error = None
+            self._thread = None
+            self._ready_event.set()
+        else:
+            self._loading = False
+            self._progress = 0
+            self._error = None
+            self._thread = None
+
+    def _ensure_same_process(self) -> None:
+        if os.getpid() != self._owner_pid:
+            self._on_fork_child()
 
     @staticmethod
     def _artifacts_ready(directory: Path) -> bool:
@@ -75,21 +103,26 @@ class EngineRegistry:
         return configured
 
     def start_loading(self) -> None:
+        self._ensure_same_process()
         with self._lock:
-            if self._bundle is not None or self._loading:
+            if self._bundle is not None:
                 return
-            if self._thread is not None and self._thread.is_alive():
+            # Only treat _loading as active when the loader thread is genuinely alive in this PID
+            if self._loading and self._thread is not None and self._thread.is_alive():
+                return
+            if self._error is not None:
                 return
             self._loading = True
             self._progress = 10
             self._error = None
+            self._ready_event.clear()
             self._thread = threading.Thread(target=self._load_worker, daemon=True, name="cinematch-loader")
             self._thread.start()
 
     def _load_worker(self) -> None:
         try:
             model_dir = self.resolve_model_dir()
-            logger.info("Loading CineMatch v3 bundle from %s", model_dir)
+            logger.info("Loading CineMatch v3 bundle from %s (pid=%s)", model_dir, os.getpid())
             with self._lock:
                 self._progress = 35
             bundle = EngineBundle(model_dir)
@@ -98,10 +131,12 @@ class EngineRegistry:
                 self._progress = 100
                 self._loading = False
                 self._error = None
+                self._ready_event.set()
             logger.info(
-                "CineMatch engine ready: %s titles via %s backend",
+                "CineMatch engine ready: %s titles via %s backend (pid=%s)",
                 f"{bundle.store.n_movies:,}",
                 bundle.backend,
+                os.getpid(),
             )
         except Exception as exc:
             logger.exception("Failed to initialize CineMatch engine: %s", exc)
@@ -110,29 +145,45 @@ class EngineRegistry:
                 self._loading = False
                 self._progress = 0
                 self._error = str(exc)
+                self._ready_event.set()
 
-    def get_bundle(self, blocking: bool = False) -> Optional[EngineBundle]:
+    def get_bundle(self, blocking: bool = False, timeout: float = 30.0) -> Optional[EngineBundle]:
+        self._ensure_same_process()
         with self._lock:
             if self._bundle is not None:
                 return self._bundle
             self.start_loading()
             thread = self._thread
         if blocking and thread is not None:
-            thread.join(timeout=30.0)
+            thread.join(timeout=timeout)
             with self._lock:
                 return self._bundle
         return None
 
+    def wait_until_ready(self, timeout: float = 4.0) -> bool:
+        """Start loading if needed and wait briefly for ready/error completion."""
+        self._ensure_same_process()
+        with self._lock:
+            if self._bundle is not None or self._error is not None:
+                return self._bundle is not None
+        self.start_loading()
+        self._ready_event.wait(timeout=timeout)
+        with self._lock:
+            return self._bundle is not None
+
     def reset_for_tests(self) -> None:
         """Reset registry state cleanly during isolated unit tests."""
         with self._lock:
+            self._owner_pid = os.getpid()
             self._bundle = None
             self._loading = False
             self._progress = 0
             self._error = None
             self._thread = None
+            self._ready_event.clear()
 
     def status_snapshot(self, include_details: bool = False) -> Dict[str, object]:
+        self._ensure_same_process()
         self.start_loading()
         with self._lock:
             if self._error:
@@ -174,6 +225,8 @@ class EngineRegistry:
 
 
 _DEFAULT_REGISTRY = EngineRegistry()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_DEFAULT_REGISTRY._on_fork_child)
 
 
 def get_registry() -> EngineRegistry:

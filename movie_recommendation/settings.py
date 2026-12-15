@@ -99,6 +99,7 @@ if not DEBUG and not _IS_TEST:
     # Required behind Render/Nginx TLS-terminating reverse proxies to avoid redirect loops
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = config("SECURE_SSL_REDIRECT", default="True").lower() in ("true", "1", "t")
+    SECURE_REDIRECT_EXEMPT = [r"^api/health/?$"]
     SECURE_HSTS_SECONDS = int(config("SECURE_HSTS_SECONDS", default="31536000"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = config("SECURE_HSTS_PRELOAD", default="True").lower() in ("true", "1", "t")

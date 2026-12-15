@@ -197,7 +197,12 @@ def model_status(request):
 
 @require_http_methods(["GET"])
 def health_check(request):
-    snap = get_registry().status_snapshot(include_details=settings.DEBUG)
+    registry = get_registry()
+    snap = registry.status_snapshot(include_details=settings.DEBUG)
+    if not snap.get("loaded") and snap.get("status") in ("loading", "initializing"):
+        registry.wait_until_ready(timeout=4.0)
+        snap = registry.status_snapshot(include_details=settings.DEBUG)
+
     if not snap.get("loaded"):
         status_label = "unhealthy" if snap.get("status") == "error" else "loading"
         payload = {

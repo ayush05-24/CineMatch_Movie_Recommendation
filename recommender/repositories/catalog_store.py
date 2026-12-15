@@ -80,22 +80,24 @@ class CatalogStore:
             self.has_semantic = np.array(arrays["has_semantic"], dtype=np.uint8, copy=True)
             self.stem_hashes = np.array(arrays["stem_hash"], dtype=np.int64, copy=True)
 
-        # Compact O(log N) TMDB id -> row idx lookup (~19.5 MB for 1.22M vs ~85 MB Python dict)
-        self._id_sort_order = np.argsort(self.ids)
+        # Compact O(log N) TMDB id -> row idx lookup (~14.6 MB for 1.22M vs ~85 MB Python dict)
+        self._id_sort_order = np.argsort(self.ids).astype(np.uint32, copy=False)
         self._ids_sorted = self.ids[self._id_sort_order]
 
-        # Precompute normalized scalar signals for Stage-2 reranking
+        # Precompute normalized scalar signals for Stage-2 reranking (release temp logs immediately)
         self.bayesian_norm = np.clip(self.bayesian_scores / 10.0, 0.0, 1.0).astype(np.float32)
         pop_log = np.log1p(np.maximum(self.popularity, 0.0))
         pop_max = max(float(np.max(pop_log)), 1.0)
         self.popularity_norm = (pop_log / pop_max).astype(np.float32)
+        del pop_log
 
         vote_log = np.log1p(np.maximum(self.vote_counts.astype(np.float32), 0.0))
         vote_max = max(float(np.max(vote_log)), 1.0)
         self.vote_norm = (vote_log / vote_max).astype(np.float32)
+        del vote_log
 
-        # Load PQ codes in RAM when <= 100 MB (74.3 MB for 1.22M) for fast cache-hot scoring
-        mmap_pq = "r" if pq_codes_path.stat().st_size > 100 * 1024 * 1024 else None
+        # Memory-map large PQ tables (>4 MB) to eliminate ~78 MB permanent private heap RSS on 512 MB hosts
+        mmap_pq = "r" if pq_codes_path.stat().st_size > 4 * 1024 * 1024 else None
         self.pq_codes = np.load(pq_codes_path, allow_pickle=False, mmap_mode=mmap_pq)
         self.pq_codebooks = np.load(pq_books_path, allow_pickle=False).astype(np.float32, copy=False)
         self.pq_subspaces, _, self.pq_subdim = self.pq_codebooks.shape

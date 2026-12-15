@@ -5,7 +5,7 @@ services:
     region: oregon
     plan: free
     buildCommand: "pip install -r requirements.txt && python training/fetch_catalog.py fetch --target-dir ./training/models --smoke-dir ./training/models_smoke && python manage.py collectstatic --noinput && python manage.py migrate --noinput"
-    startCommand: "gunicorn movie_recommendation.wsgi:application --workers 1 --threads 4 --timeout 120"
+    startCommand: "gunicorn movie_recommendation.wsgi:application -c gunicorn.conf.py --workers 1 --threads 4 --timeout 120"
     envVars:
       - key: SECRET_KEY
         generateValue: true
@@ -23,4 +23,14 @@ services:
         value: "94fabe44fda20d501b22cfcbac14905df4a936092bb05ff10311640c8684463a"
       - key: MALLOC_ARENA_MAX
         value: "2"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: NUMEXPR_NUM_THREADS
+        value: "1"
+      - key: PYTHONUNBUFFERED
+        value: "1"
     healthCheckPath: /api/health/

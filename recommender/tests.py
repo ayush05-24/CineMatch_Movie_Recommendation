@@ -6,6 +6,8 @@ Runs against the compact tracked smoke bundle (training/models_smoke) by default
 from __future__ import annotations
 
 import json
+import os
+import sys
 import tarfile
 import tempfile
 import threading
@@ -293,3 +295,41 @@ class WebAndAPIEndpointTests(TestCase):
             self.assertEqual(r1.status_code, 200)
             self.assertEqual(r2.status_code, 200)
             self.assertEqual(r3.status_code, 429)
+
+    def test_fork_child_resets_inherited_loading_state(self):
+        reg = get_registry()
+        reg.reset_for_tests()
+        # Simulate memory inherited across os.fork() while parent thread was mid-load
+        reg._owner_pid = os.getpid() + 100000
+        reg._loading = True
+        reg._progress = 35
+        reg._thread = None
+        reg._bundle = None
+
+        bundle = reg.get_bundle(blocking=True)
+        self.assertIsNotNone(bundle)
+        snap = reg.status_snapshot()
+        self.assertTrue(snap["loaded"])
+        self.assertEqual(snap["status"], "ready")
+
+        # Also test direct _on_fork_child() with an existing bundle (drops thread-local sqlite handle)
+        reg._on_fork_child()
+        self.assertEqual(reg._owner_pid, os.getpid())
+        self.assertTrue(reg.status_snapshot()["loaded"])
+
+    def test_health_check_waits_for_loading_bundle(self):
+        reg = get_registry()
+        reg.reset_for_tests()
+        resp = self.client.get("/api/health/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["model_loaded"])
+
+    def test_app_ready_skips_preload_under_gunicorn(self):
+        from django.apps import apps
+
+        app_cfg = apps.get_app_config("recommender")
+        with patch.object(sys, "argv", ["gunicorn", "movie_recommendation.wsgi:application"]), patch(
+            "recommender.services.registry.get_registry"
+        ) as mock_get_reg:
+            app_cfg.ready()
+            mock_get_reg.assert_not_called()
