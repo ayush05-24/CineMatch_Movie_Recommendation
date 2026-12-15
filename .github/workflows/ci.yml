@@ -1,0 +1,48 @@
+name: CineMatch CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify smoke catalog manifest
+        run: python training/fetch_catalog.py verify --model-dir training/models_smoke
+
+      - name: Run Django system and security checks
+        env:
+          DEBUG: "False"
+          SECRET_KEY: "ci-temporary-verification-key-must-be-long-and-random-1234567890"
+          MODEL_DIR: "./training/models_smoke"
+        run: |
+          python manage.py check
+          python manage.py check --deploy
+
+      - name: Run unit, integration, API, and security tests
+        env:
+          MODEL_DIR: "./training/models_smoke"
+        run: python manage.py test --verbosity=2
+
+      - name: Verify static files collection
+        env:
+          DEBUG: "False"
+          SECRET_KEY: "ci-temporary-verification-key-must-be-long-and-random-1234567890"
+        run: python manage.py collectstatic --noinput
