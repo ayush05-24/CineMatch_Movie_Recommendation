@@ -1,0 +1,2 @@
+# Keep SHA-256 verified catalog artifacts byte-identical across OSes
+training/models_smoke/** binary

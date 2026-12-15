@@ -2,15 +2,15 @@
   "schema_version": 4,
   "profile": "smoke",
   "n_movies": 2000,
-  "total_size_bytes": 15487666,
+  "total_size_bytes": 15487600,
   "files": {
     "catalog_arrays.npz": {
       "size_bytes": 81321,
       "sha256": "5e939e92395ebe38587d29b68c63056c9ff4e544b6d85d8028b8cdb791b06733"
     },
     "config.json": {
-      "size_bytes": 1161,
-      "sha256": "3f8a3bfd2665c206977ad7f0c655c33f5cd3ddf6a8bfda507928e5b497162a4e"
+      "size_bytes": 1095,
+      "sha256": "af26d82b0d95d4faa4310cc44e54044533b43b8f0bca06fc30c968a2f0f5ab27"
     },
     "core_embeddings_int8.npy": {
       "size_bytes": 256128,

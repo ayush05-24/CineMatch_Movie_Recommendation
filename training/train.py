@@ -1200,7 +1200,7 @@ class MovieRecommenderTrainer:
             "vocab": {term: int(idx) for term, idx in tfidf.vocabulary_.items()},
             "idf": [round(float(val), 6) for val in tfidf.idf_.tolist()],
         }
-        with open(self.output_dir / "mood_tfidf_vocab.json", "w", encoding="utf-8") as handle:
+        with open(self.output_dir / "mood_tfidf_vocab.json", "w", encoding="utf-8", newline="\n") as handle:
             json.dump(vocab_payload, handle, separators=(",", ":"))
 
         np.savez_compressed(
@@ -1241,7 +1241,7 @@ class MovieRecommenderTrainer:
             "gpu_device": self.gpu_device,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        with open(self.output_dir / "config.json", "w", encoding="utf-8") as handle:
+        with open(self.output_dir / "config.json", "w", encoding="utf-8", newline="\n") as handle:
             json.dump(config, handle, indent=2)
 
         files_manifest = {}
@@ -1262,7 +1262,7 @@ class MovieRecommenderTrainer:
             "total_size_bytes": total_bytes,
             "files": files_manifest,
         }
-        with open(self.output_dir / "manifest.json", "w", encoding="utf-8") as handle:
+        with open(self.output_dir / "manifest.json", "w", encoding="utf-8", newline="\n") as handle:
             json.dump(manifest, handle, indent=2)
 
         print(f"Saved complete bundle: {total_bytes / 1024**2:.1f} MB across {len(files_manifest)} files.")
