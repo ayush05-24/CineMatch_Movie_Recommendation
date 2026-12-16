@@ -1,6 +1,6 @@
 """
-Backward-compatible facade wrapping the CineMatch v3 modular recommendation engine.
-Used by CLI inference tools (training/infer.py) and any callers importing MovieRecommenderEngine.
+Backward-compatible facade wrapping the CineMatch modular recommendation engine.
+Used by CLI inference tools (training/infer.py) and callers importing MovieRecommenderEngine.
 """
 
 from __future__ import annotations
@@ -14,14 +14,13 @@ from recommender.services.recommender_svc import RecommendationService
 
 
 class MovieRecommenderEngine:
-    """Thin facade preserving the v2 MovieRecommenderEngine API over v3 subsystems."""
+    """Thin facade preserving the legacy MovieRecommenderEngine API over modular subsystems."""
 
-    def __init__(self, model_dir: str | Path = "training/models", preload_gpu: bool = False):
+    def __init__(self, model_dir: str | Path = "training/models"):
         self.model_dir = Path(model_dir)
         self.bundle = EngineBundle(self.model_dir)
         self.service = RecommendationService(self.bundle)
         self.backend = self.bundle.backend
-        self.gpu_device = None
         self.n_movies = self.bundle.store.n_movies
 
     def find_movie(self, title: str) -> Optional[str]:

@@ -29,31 +29,25 @@ class MultiStageReranker:
     def __init__(self, store: CatalogStore):
         self.store = store
 
-    def rerank_and_diversify(
+    def _compute_base_relevance(
         self,
         pool_idx: np.ndarray,
         pool_sims: np.ndarray,
         rrf_norm: np.ndarray,
         spec: QuerySpec,
-        source_year: Optional[int] = None,
-        source_company_id: Optional[int] = None,
-        source_company_ids: Sequence[int] = (),
-        source_director_id: Optional[int] = None,
-        source_genre_mask: Optional[int] = None,
-        source_runtime: Optional[int] = None,
-        source_votes: Optional[int] = None,
-        source_lang_id: Optional[int] = None,
-    ) -> Tuple[List[int], List[float]]:
-        """Score candidates with credibility/format guards, then select top-K via MMR."""
-        if len(pool_idx) == 0:
-            return [], []
-
+        source_year: Optional[int],
+        source_company_id: Optional[int],
+        source_company_ids: Sequence[int],
+        source_director_id: Optional[int],
+        source_genre_mask: Optional[int],
+        source_lang_id: Optional[int],
+    ) -> np.ndarray:
+        """Blend semantic similarity, credibility quality, era, genre overlap, and credit synergy."""
         bayesian = self.store.bayesian_norm[pool_idx]
         votes = self.store.vote_counts[pool_idx]
         vote_norm = self.store.vote_norm[pool_idx]
         pop_norm = self.store.popularity_norm[pool_idx]
         years = self.store.years[pool_idx]
-        runtimes = self.store.runtimes[pool_idx]
         genre_masks = self.store.genre_masks[pool_idx]
 
         # Smooth log-vote credibility prevents 0-vote TMDB records from inheriting free C=6.26 quality
@@ -109,7 +103,6 @@ class MultiStageReranker:
                 + 0.08 * rrf_norm
             )
 
-        # Shared Director & Multi-Studio Synergy (matches Syncopy, Studio Ghibli, Nolan, etc.)
         if source_director_id is not None and source_director_id >= 0:
             same_dir = self.store.director_ids[pool_idx] == source_director_id
             dir_boost = 0.045 if mode != "pure_similarity" else 0.03
@@ -118,24 +111,36 @@ class MultiStageReranker:
         active_cos = [int(c) for c in source_company_ids if int(c) >= 0]
         if not active_cos and source_company_id is not None and source_company_id >= 0:
             active_cos = [int(source_company_id)]
-        if active_cos:
+        if active_cos and not spec.exclude_same_company and mode != "critics":
             pool_cos = self.store.company_ids_mat[pool_idx]
             same_co = np.zeros(len(pool_idx), dtype=bool)
             for cid in active_cos:
                 same_co |= np.any(pool_cos == cid, axis=1)
-            if spec.exclude_same_company or mode == "critics":
-                pass
-            else:
-                rel = np.where(same_co, rel + 0.025, rel)
+            rel = np.where(same_co, rel + 0.025, rel)
 
         if source_lang_id is not None and source_lang_id > 0 and mode == "balanced":
             same_lang = self.store.lang_ids[pool_idx] == source_lang_id
             rel = np.where(same_lang, rel + 0.015, rel)
 
-        # Format compatibility guard: prevent shorts, documentaries & low-vote TV specials
-        # from overriding feature film matches unless explicitly desired/filtered
+        return rel
+
+    def _apply_compatibility_and_credibility_gates(
+        self,
+        pool_idx: np.ndarray,
+        rel: np.ndarray,
+        spec: QuerySpec,
+        source_genre_mask: Optional[int],
+        source_runtime: Optional[int],
+        source_votes: Optional[int],
+    ) -> np.ndarray:
+        """Dampen incompatible formats (shorts/docs/low TV), tonal horror drift, and low-vote stubs."""
+        votes = self.store.vote_counts[pool_idx]
+        runtimes = self.store.runtimes[pool_idx]
+        genre_masks = self.store.genre_masks[pool_idx]
         req_genres_low = {g.lower().replace(" ", "") for g in spec.genres}
         mood_low = (spec.mood_query or "").lower()
+        mode = spec.discovery_mode
+
         wants_doc = "documentary" in req_genres_low or "documentary" in mood_low or (
             source_genre_mask is not None
             and self.store.doc_genre_bit > 0
@@ -153,16 +158,13 @@ class MultiStageReranker:
         )
 
         if not wants_short:
-            is_short = (runtimes > 0) & (runtimes < 50)
-            rel = np.where(is_short, rel - 0.28, rel)
+            rel = np.where((runtimes > 0) & (runtimes < 50), rel - 0.28, rel)
         if not wants_doc and self.store.doc_genre_bit > 0:
-            is_doc = (genre_masks & np.uint32(self.store.doc_genre_bit)) != 0
-            rel = np.where(is_doc, rel - 0.30, rel)
+            rel = np.where((genre_masks & np.uint32(self.store.doc_genre_bit)) != 0, rel - 0.30, rel)
         if not wants_tv and self.store.tv_genre_bit > 0:
             is_low_tv = ((genre_masks & np.uint32(self.store.tv_genre_bit)) != 0) & (votes < 800)
             rel = np.where(is_low_tv, rel - 0.18, rel)
 
-        # Mild tonal harmony guard: avoid low/mid-tier Horror flooding non-Horror comedies/thrillers
         if (
             self.store.horror_genre_bit > 0
             and source_genre_mask is not None
@@ -174,7 +176,6 @@ class MultiStageReranker:
             is_low_horror = ((genre_masks & np.uint32(self.store.horror_genre_bit)) != 0) & (votes < 4000)
             rel = np.where(is_low_horror, rel - 0.07, rel)
 
-        # Credibility gates stop 0-vote / micro-vote stub leakage into serious recommendations
         popular_seed = source_votes is None or source_votes >= 250
         n_over_50 = int(np.count_nonzero(votes >= 50))
         if mode in ("balanced", "critics"):
@@ -187,13 +188,20 @@ class MultiStageReranker:
         elif mode == "hidden_gems":
             rel = np.where(votes < 25, rel - 0.36, rel)
         else:
-            # pure_similarity stays content-first while dampening empty L2 hubs
             rel = np.where(votes < 5, rel - 0.22, rel)
 
-        # Narrow to top M_mmr candidates for fast greedy MMR + franchise anti-clumping
+        return rel
+
+    def _select_mmr_diverse(
+        self,
+        pool_idx: np.ndarray,
+        rel: np.ndarray,
+        pool_sims: np.ndarray,
+        spec: QuerySpec,
+    ) -> Tuple[List[int], List[float]]:
+        """Select top-K via greedy MMR with franchise stem and director anti-clumping caps."""
         mmr_cap = min(len(pool_idx), max(spec.count * 8, 120))
         top_order = np.argsort(rel)[::-1][:mmr_cap]
-
         cand_indices = pool_idx[top_order]
         cand_rel = rel[top_order]
         cand_sims = pool_sims[top_order]
@@ -214,6 +222,7 @@ class MultiStageReranker:
         stems = self.store.stem_hashes[cand_indices]
         dirs = self.store.director_ids[cand_indices]
 
+        mode = spec.discovery_mode
         lam = 1.0 - float(spec.diversity)
         selected_positions: List[int] = []
         selected_mask = np.zeros(len(cand_indices), dtype=bool)
@@ -251,6 +260,47 @@ class MultiStageReranker:
             [int(cand_indices[p]) for p in selected_positions],
             [float(cand_sims[p]) for p in selected_positions],
         )
+
+    def rerank_and_diversify(
+        self,
+        pool_idx: np.ndarray,
+        pool_sims: np.ndarray,
+        rrf_norm: np.ndarray,
+        spec: QuerySpec,
+        source_year: Optional[int] = None,
+        source_company_id: Optional[int] = None,
+        source_company_ids: Sequence[int] = (),
+        source_director_id: Optional[int] = None,
+        source_genre_mask: Optional[int] = None,
+        source_runtime: Optional[int] = None,
+        source_votes: Optional[int] = None,
+        source_lang_id: Optional[int] = None,
+    ) -> Tuple[List[int], List[float]]:
+        """Score candidates with credibility/format guards, then select top-K via MMR."""
+        if len(pool_idx) == 0:
+            return [], []
+
+        rel = self._compute_base_relevance(
+            pool_idx=pool_idx,
+            pool_sims=pool_sims,
+            rrf_norm=rrf_norm,
+            spec=spec,
+            source_year=source_year,
+            source_company_id=source_company_id,
+            source_company_ids=source_company_ids,
+            source_director_id=source_director_id,
+            source_genre_mask=source_genre_mask,
+            source_lang_id=source_lang_id,
+        )
+        rel = self._apply_compatibility_and_credibility_gates(
+            pool_idx=pool_idx,
+            rel=rel,
+            spec=spec,
+            source_genre_mask=source_genre_mask,
+            source_runtime=source_runtime,
+            source_votes=source_votes,
+        )
+        return self._select_mmr_diverse(pool_idx, rel, pool_sims, spec)
 
     @staticmethod
     def build_explanation(

@@ -195,7 +195,7 @@ python training/fetch_catalog.py fetch --target-dir ./training/models --bundle-u
 # 4b. Option B: Or install training deps, build IMDb credits, and train locally on GPU
 pip install -r requirements-train.txt
 python training/fetch_imdb_credits.py --output-db ./data/imdb/imdb_credits.sqlite
-python training/train.py --data ./data/TMDB_movie_dataset_v11.csv --imdb-credits-db ./data/imdb/imdb_credits.sqlite --output-dir ./training/models --profile full --save-mood-proj
+python training/train.py --data ./data/TMDB_movie_dataset_v11.csv --credits-db ./data/imdb/imdb_credits.sqlite --output-dir ./training/models --profile full
 
 # 5. Run migrations & start server
 python manage.py migrate
@@ -279,7 +279,7 @@ CineMatch uses a specialized four-part storage design:
 - **Vectorized Bitmasks, Scoped RRF & Credibility Gating**: Replaces slow `pandas.iloc` loops with `uint32` genre/format bitmasks and two-tier scoring (`164.09 ms` P50 recommendations across `1.22M` titles; `9/9` Golden Relevance HitRate@10 with `0/90` low-vote leakage and `0/90` format mismatches).
 - **Zero-PyTorch Mood Projection**: Distills sparse word/char TF-IDF (`mood_tfidf_vocab.json`) into 384-d BGE space offline via CUDA Conjugate Gradient (`mood_proj.npz`), enabling neural-quality free-text mood search in pure NumPy.
 - **Disk-Backed Prefix + SymDelete Search**: SQLite B-Tree prefix (`0.50 ms` P50) and `int64` SymDelete spellcheck (`1.00 ms` P50, `7/7` suite hits) run with near-zero Python heap overhead.
-- **Static & Media Asset Optimization**: Shrunk `static/logo1.png` (`7.16 MB` -> `69 KB`), `assets/demo.gif` (`1.60 MB` -> `0.90 MB`), and documentation screenshots (`Header.png` `6.6 MB` -> `482 KB`, `Architecture.png` `6.8 MB` -> `146 KB`).
+- **Static & Media Asset Optimization**: Removed unused legacy header/brand assets and compressed `assets/demo.gif` (`1.60 MB` -> `0.90 MB`) and documentation screenshots (`Header.png` `6.6 MB` -> `482 KB`, `Architecture.png` `6.8 MB` -> `146 KB`).
 
 ---
 

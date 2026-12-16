@@ -2,6 +2,17 @@
 
 All notable changes to CineMatch are documented in this file.
 
+## [3.2.1] - 2026-12-16
+
+### Changed & Cleaned
+- **Codebase Modularity & Memory Hygiene:**
+  - Dropped unused raw NumPy copies (`bayesian_scores`, `popularity`, `decades`, duplicate 1D `company_ids`, `anim_genre_bit`) and dead `company_id_from_name()` from `CatalogStore` (`recommender/repositories/catalog_store.py`), saving ~`22 MB` of runtime heap on the `1.22M` catalog.
+  - Deduplicated canonical `LANGUAGE_NAMES` (`training/text_norm.py`) and streaming `sha256_file` (`training/fetch_catalog.py`) across runtime and offline training modules, and cleaned silent exception handlers (`recommender/repositories/sqlite_search.py`), unused imports (`training/evaluate.py`, `training/fetch_catalog.py`), unused `HybridScorer.build_query_vector`, dead `recommender/admin.py`, unused `static/logo1.png` + `.brand__img`/`.star-accent` CSS rules, and redundant static URL mount (`movie_recommendation/urls.py`).
+  - Decomposed `HybridScorer.retrieve_candidates`, `MultiStageReranker.rerank_and_diversify`, `RecommendationService.recommend`, and `MovieRecommenderTrainer.vectorize_and_compress` into single-purpose helpers without altering `schema_version: 4` catalog artifacts.
+  - Aligned CLI flag documentation (`README.md`, `docs/TRAINING_GUIDE.md`, `docs/PROJECT_GUIDE.md`) with `training/train.py` (`--credits-db`, `--encoder bge|svd`, `--core-int8-n`).
+
+---
+
 ## [3.2.0] - 2026-12-16
 
 ### Changed & Added

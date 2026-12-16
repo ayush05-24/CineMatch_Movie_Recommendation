@@ -7,6 +7,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from training.text_norm import LANGUAGE_NAMES
+
 
 VALID_DISCOVERY_MODES = ("balanced", "hidden_gems", "critics", "pure_similarity")
 
@@ -15,40 +17,6 @@ DISCOVERY_MODE_LABELS = {
     "hidden_gems": "Hidden Gems",
     "critics": "Critically Acclaimed",
     "pure_similarity": "Pure Semantic Match",
-}
-
-LANGUAGE_NAMES = {
-    "en": "English",
-    "ja": "Japanese",
-    "fr": "French",
-    "ko": "Korean",
-    "es": "Spanish",
-    "de": "German",
-    "it": "Italian",
-    "zh": "Chinese",
-    "cn": "Cantonese",
-    "hi": "Hindi",
-    "pt": "Portuguese",
-    "ru": "Russian",
-    "sv": "Swedish",
-    "da": "Danish",
-    "no": "Norwegian",
-    "fi": "Finnish",
-    "nl": "Dutch",
-    "pl": "Polish",
-    "tr": "Turkish",
-    "ar": "Arabic",
-    "th": "Thai",
-    "id": "Indonesian",
-    "ta": "Tamil",
-    "te": "Telugu",
-    "ml": "Malayalam",
-    "fa": "Persian",
-    "he": "Hebrew",
-    "cs": "Czech",
-    "el": "Greek",
-    "hu": "Hungarian",
-    "ro": "Romanian",
 }
 
 

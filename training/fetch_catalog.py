@@ -9,11 +9,10 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import tarfile
 import urllib.request
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Optional
 
 REQUIRED_FILES = (
     "config.json",
@@ -29,6 +28,7 @@ REQUIRED_FILES = (
 
 
 def sha256_file(path: Path) -> str:
+    """Compute hex SHA-256 digest in 4 MB streaming chunks."""
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         while True:

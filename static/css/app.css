@@ -120,14 +120,6 @@ select {
     gap: 0.65rem;
 }
 
-.brand__img {
-    width: 40px;
-    height: 23px;
-    object-fit: cover;
-    border-radius: 4px;
-    border: 1px solid var(--border-subtle);
-}
-
 .brand__wordmark {
     font-family: var(--font-display);
     font-size: 1.32rem;
@@ -417,7 +409,6 @@ select {
     font-weight: 700;
 }
 
-.star-accent,
 .star-inline {
     color: var(--gold);
     font-variant-numeric: tabular-nums;
@@ -1758,11 +1749,6 @@ select {
 
     .brand {
         gap: 0.45rem;
-    }
-
-    .brand__img {
-        width: 30px;
-        height: 17px;
     }
 
     .brand__wordmark {

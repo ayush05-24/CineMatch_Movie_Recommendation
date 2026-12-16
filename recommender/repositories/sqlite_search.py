@@ -6,6 +6,7 @@ Queries disk-backed B-Tree / FTS5 indexes with near-zero Python heap overhead.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 from pathlib import Path
@@ -27,6 +28,8 @@ from training.text_norm import (
     strip_leading_article,
     tokenize_query,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _escape_fts_phrase(text: str) -> str:
@@ -73,7 +76,8 @@ class SqliteSearchRepository:
     def _row_to_hit(row: sqlite3.Row) -> SearchHit:
         try:
             genres = json.loads(row["genres_json"])
-        except Exception:
+        except (ValueError, TypeError):
+            logger.debug("Malformed genres_json for movie %s", row["id"], exc_info=True)
             genres = []
         return SearchHit(
             id=int(row["id"]),
@@ -435,8 +439,8 @@ class SqliteSearchRepository:
             if col in row.keys():
                 val = json.loads(row[col])
                 return [str(x) for x in val if x] if isinstance(val, list) else []
-        except Exception:
-            pass
+        except (ValueError, TypeError):
+            logger.debug("Malformed JSON list in column %s", col, exc_info=True)
         return []
 
     @classmethod

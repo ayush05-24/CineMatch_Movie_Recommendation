@@ -9,7 +9,7 @@ import dataclasses
 import hashlib
 import json
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from django.conf import settings as django_settings
 from django.core.cache import cache
@@ -33,6 +33,23 @@ def _safe_cache_get(key: str):
 def _safe_cache_set(key: str, value: object, timeout: int) -> None:
     if django_settings.configured:
         cache.set(key, value, timeout=timeout)
+
+
+@dataclasses.dataclass
+class _SeedContext:
+    seed_indices: List[int]
+    source_rows: List[Dict[str, object]]
+    lexical_text: str = ""
+    corrected_from: Optional[str] = None
+    did_you_mean_banner: Optional[Dict[str, object]] = None
+    source_company_id: Optional[int] = None
+    source_company_ids: List[int] = dataclasses.field(default_factory=list)
+    source_director_id: Optional[int] = None
+    source_genre_mask: Optional[int] = None
+    source_runtime: Optional[int] = None
+    source_votes: Optional[int] = None
+    source_year: Optional[int] = None
+    source_lang_id: Optional[int] = None
 
 
 class RecommendationService:
@@ -165,6 +182,178 @@ class RecommendationService:
             out["cached"] = True
         return out
 
+    @staticmethod
+    def _merge_unique_field(
+        source_rows: Sequence[Dict[str, object]], field: str, limit: int
+    ) -> List[str]:
+        """Collect unique non-empty values for a metadata list field across blended seeds."""
+        merged: List[str] = []
+        seen = set()
+        for row in source_rows:
+            for item in row.get(field, []):
+                if item not in seen:
+                    seen.add(item)
+                    merged.append(item)
+                    if len(merged) >= limit:
+                        return merged
+        return merged
+
+    def _resolve_blend_context(
+        self, blend_ids: Sequence[int]
+    ) -> Tuple[Optional[_SeedContext], Optional[Dict[str, object]]]:
+        idx_list = self.store.indices_from_tmdb_ids(blend_ids)
+        if not idx_list:
+            return None, {"error": "None of the selected blend movies were found in the catalog.", "recommendations": []}
+        rows_map = self.search_repo.fetch_rows_by_indices(idx_list)
+        source_rows = [rows_map[i] for i in idx_list if i in rows_map]
+        lex_parts: List[str] = []
+        merged_genres = 0
+        src_votes: List[int] = []
+        src_runtimes: List[int] = []
+        for r in source_rows:
+            idx_r = int(r["idx"])
+            merged_genres |= int(self.store.genre_masks[idx_r])
+            src_votes.append(int(self.store.vote_counts[idx_r]))
+            if self.store.runtimes[idx_r] > 0:
+                src_runtimes.append(int(self.store.runtimes[idx_r]))
+            dirs = r.get("directors", [])[:1]
+            kws = r.get("keywords", [])[:5]
+            lex_parts.append(f"{r['title']} {' '.join(dirs)} {' '.join(kws)}")
+        return _SeedContext(
+            seed_indices=idx_list,
+            source_rows=source_rows,
+            lexical_text=" ".join(lex_parts),
+            source_genre_mask=merged_genres or None,
+            source_votes=max(src_votes) if src_votes else None,
+            source_runtime=min(src_runtimes) if src_runtimes else None,
+        ), None
+
+    def _resolve_single_movie_context(
+        self, spec: QuerySpec
+    ) -> Tuple[Optional[_SeedContext], Optional[Dict[str, object]]]:
+        corrected_from: Optional[str] = None
+        did_you_mean_banner: Optional[Dict[str, object]] = None
+        seed_indices: List[int] = []
+        source_rows: List[Dict[str, object]] = []
+
+        if spec.movie_id:
+            idx = self.store.idx_from_tmdb_id(spec.movie_id)
+            if idx is not None:
+                rows_map = self.search_repo.fetch_rows_by_indices([idx])
+                if idx in rows_map:
+                    seed_indices = [idx]
+                    source_rows = [rows_map[idx]]
+        else:
+            hit = self.search_repo.resolve_exact_or_prefix(spec.movie_title)
+            if hit is None:
+                prefix_hits = self.search_repo.search_titles(spec.movie_title, limit=5)
+                spell_hits = self.search_repo.spellcheck(spec.movie_title, limit=5)
+                if spell_hits and spell_hits[0][1] <= 2:
+                    hit = spell_hits[0][0]
+                    corrected_from = spec.movie_title
+                    did_you_mean_banner = hit.to_dict()
+                elif prefix_hits:
+                    return None, {
+                        "error": f"Exact match not found for '{spec.movie_title}'. Did you mean one of these?",
+                        "suggestions": [h.display_title for h in prefix_hits],
+                        "suggestion_items": [h.to_dict() for h in prefix_hits],
+                    }
+                elif spell_hits:
+                    return None, {
+                        "error": f"No exact match found for '{spec.movie_title}'. Did you mean one of these?",
+                        "suggestions": [h.display_title for h, _ in spell_hits],
+                        "suggestion_items": [h.to_dict() for h, _ in spell_hits],
+                    }
+                else:
+                    return None, {
+                        "error": f"Movie '{spec.movie_title}' was not found in the catalog.",
+                        "suggestions": [],
+                        "suggestion_items": [],
+                    }
+            rows_map = self.search_repo.fetch_rows_by_indices([hit.idx])
+            seed_indices = [hit.idx]
+            if hit.idx in rows_map:
+                source_rows = [rows_map[hit.idx]]
+
+        if not seed_indices or not source_rows:
+            return None, {"error": "Selected movie could not be loaded.", "suggestions": [], "suggestion_items": []}
+
+        seed_idx = seed_indices[0]
+        primary = source_rows[0]
+        if int(self.store.has_semantic[seed_idx]) == 0:
+            return None, {
+                "error": f"'{primary['display_title']}' does not have enough plot or genre metadata in TMDB to compute semantic similarity.",
+                "suggestions": [],
+                "suggestion_items": [],
+            }
+
+        source_company_ids = [int(c) for c in self.store.company_ids_mat[seed_idx] if int(c) >= 0]
+        d_id = int(self.store.director_ids[seed_idx])
+        lexical_parts = (
+            list(primary.get("keywords", [])[:10])
+            + list(primary.get("directors", [])[:2])
+            + list(primary.get("companies", [])[:2])
+        )
+        return _SeedContext(
+            seed_indices=seed_indices,
+            source_rows=source_rows,
+            corrected_from=corrected_from,
+            did_you_mean_banner=did_you_mean_banner,
+            source_company_id=source_company_ids[0] if source_company_ids else None,
+            source_company_ids=source_company_ids,
+            source_director_id=d_id if d_id >= 0 else None,
+            source_genre_mask=int(self.store.genre_masks[seed_idx]) or None,
+            source_runtime=int(self.store.runtimes[seed_idx]) or None,
+            source_votes=int(self.store.vote_counts[seed_idx]),
+            source_year=primary.get("year") if isinstance(primary.get("year"), int) else None,
+            source_lang_id=int(self.store.lang_ids[seed_idx]),
+            lexical_text=" ".join(lexical_parts) if lexical_parts else str(primary["title"]),
+        ), None
+
+    def _resolve_seed_context(
+        self, spec: QuerySpec
+    ) -> Tuple[Optional[_SeedContext], Optional[Dict[str, object]]]:
+        """Resolve blend seeds, single movie lookup/spellcheck, or free-text mood query."""
+        if spec.blend_ids:
+            return self._resolve_blend_context(spec.blend_ids)
+        if spec.movie_id or spec.movie_title:
+            return self._resolve_single_movie_context(spec)
+        if spec.mood_query:
+            return _SeedContext(seed_indices=[], source_rows=[], lexical_text=spec.mood_query), None
+        return None, {"error": "Provide a movie title, movie selection, or mood description.", "recommendations": []}
+
+    def _build_query_summary(
+        self, spec: QuerySpec, source_rows: List[Dict[str, object]]
+    ) -> Tuple[str, Dict[str, object]]:
+        """Assemble header query_label and query_details card metadata."""
+        if not source_rows:
+            return spec.mood_query, {
+                "title": spec.mood_query,
+                "display_title": f'Mood: "{spec.mood_query}"',
+                "production": "Mood & Plot Discovery",
+                "genres": spec.genres or ["All Genres"],
+                "rating": f"{spec.min_rating:.1f}+/10" if spec.min_rating else "Any Rating",
+                "release_date": "All Eras",
+                "overview": f'Curated semantic matches exploring "{spec.mood_query}" across {self.store.n_movies:,} catalog titles.',
+            }
+
+        query_label = " + ".join(str(r["display_title"]) for r in source_rows)
+        if len(source_rows) == 1:
+            return query_label, source_rows[0]
+
+        query_details = {
+            **source_rows[0],
+            "display_title": query_label,
+            "directors": self._merge_unique_field(source_rows, "directors", limit=3),
+            "companies": self._merge_unique_field(source_rows, "companies", limit=3),
+            "genres": self._merge_unique_field(source_rows, "genres", limit=4),
+            "overview": " · ".join(
+                f"{r['display_title']}: {r.get('description') or r.get('overview', '')}"
+                for r in source_rows[:3]
+            ),
+        }
+        return query_label, query_details
+
     def recommend(self, spec: QuerySpec) -> Dict[str, object]:
         """Execute single-seed, multi-seed blend, or free-text mood recommendations."""
         t0 = time.perf_counter()
@@ -181,131 +370,17 @@ class RecommendationService:
         if cached is not None:
             return self._slice_paginated(cached, raw_offset, req_count, fetch_count, cached=True)
 
-        corrected_from: Optional[str] = None
-        did_you_mean_banner: Optional[Dict[str, object]] = None
-        seed_indices: List[int] = []
-        source_rows: List[Dict[str, object]] = []
-        source_company_id: Optional[int] = None
-        source_company_ids: List[int] = []
-        source_director_id: Optional[int] = None
-        source_genre_mask: Optional[int] = None
-        source_runtime: Optional[int] = None
-        source_votes: Optional[int] = None
-        source_year: Optional[int] = None
-        source_lang_id: Optional[int] = None
-        lexical_text = ""
-
-        # Case 1: Multi-seed blending
-        if spec.blend_ids:
-            idx_list = self.store.indices_from_tmdb_ids(spec.blend_ids)
-            if not idx_list:
-                return {"error": "None of the selected blend movies were found in the catalog.", "recommendations": []}
-            seed_indices = idx_list
-            rows_map = self.search_repo.fetch_rows_by_indices(seed_indices)
-            source_rows = [rows_map[i] for i in seed_indices if i in rows_map]
-            lex_parts: List[str] = []
-            merged_genres = 0
-            min_src_votes = []
-            runtimes_src = []
-            for r in source_rows:
-                idx_r = int(r["idx"])
-                merged_genres |= int(self.store.genre_masks[idx_r])
-                min_src_votes.append(int(self.store.vote_counts[idx_r]))
-                if self.store.runtimes[idx_r] > 0:
-                    runtimes_src.append(int(self.store.runtimes[idx_r]))
-                dirs = r.get("directors", [])[:1]
-                kws = r.get("keywords", [])[:5]
-                lex_parts.append(f"{r['title']} {' '.join(dirs)} {' '.join(kws)}")
-            source_genre_mask = merged_genres if merged_genres else None
-            source_votes = max(min_src_votes) if min_src_votes else None
-            source_runtime = min(runtimes_src) if runtimes_src else None
-            lexical_text = " ".join(lex_parts)
-
-        # Case 2: Single movie by TMDB ID or title
-        elif spec.movie_id or spec.movie_title:
-            hit: Optional[SearchHit] = None
-            if spec.movie_id:
-                idx = self.store.idx_from_tmdb_id(spec.movie_id)
-                if idx is not None:
-                    rows_map = self.search_repo.fetch_rows_by_indices([idx])
-                    if idx in rows_map:
-                        seed_indices = [idx]
-                        source_rows = [rows_map[idx]]
-            else:
-                hit = self.search_repo.resolve_exact_or_prefix(spec.movie_title)
-                if hit is None:
-                    # Try B-Tree prefix / trigram search before spellcheck
-                    prefix_hits = self.search_repo.search_titles(spec.movie_title, limit=5)
-                    spell_hits = self.search_repo.spellcheck(spec.movie_title, limit=5)
-                    if spell_hits and spell_hits[0][1] <= 2:
-                        hit = spell_hits[0][0]
-                        corrected_from = spec.movie_title
-                        did_you_mean_banner = hit.to_dict()
-                    elif prefix_hits:
-                        return {
-                            "error": f"Exact match not found for '{spec.movie_title}'. Did you mean one of these?",
-                            "suggestions": [h.display_title for h in prefix_hits],
-                            "suggestion_items": [h.to_dict() for h in prefix_hits],
-                        }
-                    elif spell_hits:
-                        return {
-                            "error": f"No exact match found for '{spec.movie_title}'. Did you mean one of these?",
-                            "suggestions": [h.display_title for h, _ in spell_hits],
-                            "suggestion_items": [h.to_dict() for h, _ in spell_hits],
-                        }
-                    else:
-                        return {
-                            "error": f"Movie '{spec.movie_title}' was not found in the catalog.",
-                            "suggestions": [],
-                            "suggestion_items": [],
-                        }
-
-                if hit is not None:
-                    seed_indices = [hit.idx]
-                    rows_map = self.search_repo.fetch_rows_by_indices([hit.idx])
-                    if hit.idx in rows_map:
-                        source_rows = [rows_map[hit.idx]]
-
-            if not seed_indices or not source_rows:
-                return {"error": "Selected movie could not be loaded.", "suggestions": [], "suggestion_items": []}
-
-            seed_idx = seed_indices[0]
-            primary = source_rows[0]
-            if int(self.store.has_semantic[seed_idx]) == 0:
-                return {
-                    "error": f"'{primary['display_title']}' does not have enough plot or genre metadata in TMDB to compute semantic similarity.",
-                    "suggestions": [],
-                    "suggestion_items": [],
-                }
-            source_year = primary.get("year") if isinstance(primary.get("year"), int) else None
-            source_company_ids = [int(c) for c in self.store.company_ids_mat[seed_idx] if int(c) >= 0]
-            source_company_id = source_company_ids[0] if source_company_ids else None
-            d_id = int(self.store.director_ids[seed_idx])
-            source_director_id = d_id if d_id >= 0 else None
-            source_genre_mask = int(self.store.genre_masks[seed_idx]) or None
-            source_runtime = int(self.store.runtimes[seed_idx]) or None
-            source_votes = int(self.store.vote_counts[seed_idx])
-            source_lang_id = int(self.store.lang_ids[seed_idx])
-
-            kw_list = primary.get("keywords", [])[:10]
-            dir_list = primary.get("directors", [])[:2]
-            co_list = primary.get("companies", [])[:2]
-            lexical_parts = list(kw_list) + list(dir_list) + list(co_list)
-            lexical_text = " ".join(lexical_parts) if lexical_parts else str(primary["title"])
-
-        # Case 3: Pure Free-Text Mood / Plot query
-        elif spec.mood_query:
-            lexical_text = spec.mood_query
-        else:
-            return {"error": "Provide a movie title, movie selection, or mood description.", "recommendations": []}
+        ctx, error_payload = self._resolve_seed_context(spec)
+        if error_payload is not None or ctx is None:
+            return error_payload or {"error": "Unable to resolve query.", "recommendations": []}
 
         dislike_indices = self.store.indices_from_tmdb_ids(spec.dislike_ids)
-        exclude_indices = set(seed_indices) | set(dislike_indices) | set(
+        exclude_indices = set(ctx.seed_indices) | set(dislike_indices) | set(
             self.store.indices_from_tmdb_ids(spec.exclude_ids)
         )
 
         query_vec, seed_vectors, dislike_vector = self.scorer.build_query_components(
-            seed_indices=seed_indices,
+            seed_indices=ctx.seed_indices,
             dislike_indices=dislike_indices,
             mood_query=spec.mood_query,
         )
@@ -319,9 +394,9 @@ class RecommendationService:
             query_vec=query_vec,
             spec=fetch_spec,
             excluded_indices=exclude_indices,
-            source_company_id=source_company_id,
-            source_company_ids=source_company_ids,
-            lexical_query_text=lexical_text,
+            source_company_id=ctx.source_company_id,
+            source_company_ids=ctx.source_company_ids,
+            lexical_query_text=ctx.lexical_text,
             seed_vectors=seed_vectors,
             dislike_vector=dislike_vector,
         )
@@ -331,14 +406,14 @@ class RecommendationService:
             pool_sims=pool_sims,
             rrf_norm=rrf_norm,
             spec=fetch_spec,
-            source_year=source_year,
-            source_company_id=source_company_id,
-            source_company_ids=source_company_ids,
-            source_director_id=source_director_id,
-            source_genre_mask=source_genre_mask,
-            source_runtime=source_runtime,
-            source_votes=source_votes,
-            source_lang_id=source_lang_id,
+            source_year=ctx.source_year,
+            source_company_id=ctx.source_company_id,
+            source_company_ids=ctx.source_company_ids,
+            source_director_id=ctx.source_director_id,
+            source_genre_mask=ctx.source_genre_mask,
+            source_runtime=ctx.source_runtime,
+            source_votes=ctx.source_votes,
+            source_lang_id=ctx.source_lang_id,
         )
 
         details_map = self.search_repo.fetch_rows_by_indices(chosen_indices)
@@ -348,7 +423,7 @@ class RecommendationService:
             if not item:
                 continue
             explanation = self.reranker.build_explanation(
-                item, similarity=sim, source_movies=source_rows, mood_query=spec.mood_query
+                item, similarity=sim, source_movies=ctx.source_rows, mood_query=spec.mood_query
             )
             all_recommendations.append(
                 {
@@ -363,67 +438,19 @@ class RecommendationService:
             )
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-        if source_rows:
-            query_label = " + ".join(str(r["display_title"]) for r in source_rows)
-            if len(source_rows) == 1:
-                query_details = source_rows[0]
-            else:
-                blend_dirs = []
-                seen_dirs = set()
-                for r in source_rows:
-                    for d in r.get("directors", []):
-                        if d not in seen_dirs:
-                            seen_dirs.add(d)
-                            blend_dirs.append(d)
-                blend_cos = []
-                seen_cos = set()
-                for r in source_rows:
-                    for co in r.get("companies", []):
-                        if co not in seen_cos:
-                            seen_cos.add(co)
-                            blend_cos.append(co)
-                blend_genres = []
-                seen_g = set()
-                for r in source_rows:
-                    for g in r.get("genres", []):
-                        if g not in seen_g:
-                            seen_g.add(g)
-                            blend_genres.append(g)
-                query_details = {
-                    **source_rows[0],
-                    "display_title": query_label,
-                    "directors": blend_dirs[:3],
-                    "companies": blend_cos[:3],
-                    "genres": blend_genres[:4],
-                    "overview": " · ".join(
-                        f"{r['display_title']}: {r.get('description') or r.get('overview', '')}"
-                        for r in source_rows[:3]
-                    ),
-                }
-        else:
-            query_label = spec.mood_query
-            query_details = {
-                "title": spec.mood_query,
-                "display_title": f'Mood: "{spec.mood_query}"',
-                "production": "Mood & Plot Discovery",
-                "genres": spec.genres or ["All Genres"],
-                "rating": f"{spec.min_rating:.1f}+/10" if spec.min_rating else "Any Rating",
-                "release_date": "All Eras",
-                "overview": f'Curated semantic matches exploring "{spec.mood_query}" across {self.store.n_movies:,} catalog titles.',
-            }
+        query_label, query_details = self._build_query_summary(spec, ctx.source_rows)
 
-        has_pool_more = len(pool_idx) > len(chosen_indices)
         base_payload = {
             "query_movie": query_label,
             "query_details": query_details,
-            "seed_movies": source_rows,
+            "seed_movies": ctx.source_rows,
             "mood_query": spec.mood_query,
-            "corrected_from": corrected_from,
-            "did_you_mean": did_you_mean_banner,
+            "corrected_from": ctx.corrected_from,
+            "did_you_mean": ctx.did_you_mean_banner,
             "discovery_mode_label": DISCOVERY_MODE_LABELS.get(spec.discovery_mode, "Balanced"),
             "recommendations": all_recommendations,
             "latency_ms": elapsed_ms,
-            "_has_pool_more": has_pool_more,
+            "_has_pool_more": len(pool_idx) > len(chosen_indices),
         }
         _safe_cache_set(cache_key, base_payload, timeout=3600)
         return self._slice_paginated(base_payload, raw_offset, req_count, fetch_count, cached=False)

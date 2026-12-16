@@ -14,7 +14,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set
 import numpy as np
 
 from recommender.domain.models import QuerySpec
-from training.text_norm import hash_delete_key, tokenize_query
+from training.text_norm import tokenize_query
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ class CatalogStore:
         missing = [p.name for p in required if not p.exists()]
         if missing:
             raise FileNotFoundError(
-                f"Model directory '{self.model_dir}' is missing v3 artifacts: {', '.join(missing)}"
+                f"Model directory '{self.model_dir}' is missing required artifacts: {', '.join(missing)}"
             )
 
         self.config: Dict[str, object] = json.loads(config_path.read_text(encoding="utf-8"))
@@ -69,18 +69,17 @@ class CatalogStore:
             self.ids = np.array(arrays["id"], dtype=np.int64, copy=True)
             self.vote_counts = np.array(arrays["vote_count"], dtype=np.int32, copy=True)
             self.vote_averages = np.array(arrays["vote_average"], dtype=np.float32, copy=True)
-            self.bayesian_scores = np.array(arrays["bayesian_score"], dtype=np.float32, copy=True)
-            self.popularity = np.array(arrays["popularity"], dtype=np.float32, copy=True)
+            bayesian_raw = np.asarray(arrays["bayesian_score"], dtype=np.float32)
+            popularity_raw = np.asarray(arrays["popularity"], dtype=np.float32)
             self.years = np.array(arrays["year"], dtype=np.int16, copy=True)
-            self.decades = np.array(arrays["decade"], dtype=np.int16, copy=True)
             self.runtimes = np.array(arrays["runtime"], dtype=np.uint16, copy=True)
             self.genre_masks = np.array(arrays["genre_mask"], dtype=np.uint32, copy=True)
             self.lang_ids = np.array(arrays["lang_id"], dtype=np.uint16, copy=True)
-            self.company_ids = np.array(arrays["company_id"], dtype=np.int32, copy=True)
             if "company_ids" in arrays.files:
                 self.company_ids_mat = np.array(arrays["company_ids"], dtype=np.int32, copy=True)
             else:
-                self.company_ids_mat = self.company_ids[:, None]
+                company_id_raw = np.array(arrays["company_id"], dtype=np.int32, copy=True)
+                self.company_ids_mat = company_id_raw[:, None]
             if "director_id" in arrays.files:
                 self.director_ids = np.array(arrays["director_id"], dtype=np.int32, copy=True)
             else:
@@ -90,19 +89,18 @@ class CatalogStore:
 
         self.doc_genre_bit = int(self.genre_to_bit.get("documentary", 0))
         self.tv_genre_bit = int(self.genre_to_bit.get("tvmovie", 0))
-        self.anim_genre_bit = int(self.genre_to_bit.get("animation", 0))
         self.horror_genre_bit = int(self.genre_to_bit.get("horror", 0))
 
         # Compact O(log N) TMDB id -> row idx lookup (~14.6 MB for 1.22M vs ~85 MB Python dict)
         self._id_sort_order = np.argsort(self.ids).astype(np.uint32, copy=False)
         self._ids_sorted = self.ids[self._id_sort_order]
 
-        # Precompute normalized scalar signals for Stage-2 reranking (release temp logs immediately)
-        self.bayesian_norm = np.clip(self.bayesian_scores / 10.0, 0.0, 1.0).astype(np.float32)
-        pop_log = np.log1p(np.maximum(self.popularity, 0.0))
+        # Precompute normalized scalar signals for Stage-2 reranking (release raw arrays immediately)
+        self.bayesian_norm = np.clip(bayesian_raw / 10.0, 0.0, 1.0).astype(np.float32)
+        pop_log = np.log1p(np.maximum(popularity_raw, 0.0))
         pop_max = max(float(np.max(pop_log)), 1.0)
         self.popularity_norm = (pop_log / pop_max).astype(np.float32)
-        del pop_log
+        del pop_log, bayesian_raw, popularity_raw
 
         vote_log = np.log1p(np.maximum(self.vote_counts.astype(np.float32), 0.0))
         vote_max = max(float(np.max(vote_log)), 1.0)
@@ -302,9 +300,3 @@ class CatalogStore:
                 mask[ex_idx] = False
 
         return mask
-
-    @staticmethod
-    def company_id_from_name(name: str) -> int:
-        if not name:
-            return -1
-        return hash_delete_key(name.casefold()) & 0x7FFFFFFF

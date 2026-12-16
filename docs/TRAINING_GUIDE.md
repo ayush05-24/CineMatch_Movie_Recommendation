@@ -15,8 +15,8 @@ pip install -r requirements-train.txt   # PyTorch (CUDA recommended), transforme
 
 | Profile | Catalog Scope | Encoder & Quantization | Typical Use |
 |---|---|---|---|
-| `smoke` | `vote_count >= 500`, cap `2,000` | `128-d` SVD, `PQ M=32`, `IVF 32`, `+int8` | Committed in Git (`training/models_smoke/`) for CI & `26` unit tests (`14.8 MB`) |
-| `medium` | `vote_count >= 50` (~`28k` titles) | `256-d`, `PQ M=64`, `IVF 256`, `+int8` | Fast local experiments |
+| `smoke` | `vote_count >= 500`, cap `2,000` | `128-d` SVD, `PQ M=32`, `IVF 32`, `+int8` | Committed in Git (`training/models_smoke/`) for CI & `27` unit tests (`14.8 MB`) |
+| `medium` | `vote_count >= 50` (~`28k` titles) | `BAAI/bge-small-en-v1.5` (`384-d`), `30k` INT8 core, `PQ M=64`, `IVF 256`, `+int8` | Fast local experiments |
 | `full` | All Released non-adult (`1,217,864` titles) | `BAAI/bge-small-en-v1.5` (`384-d`), `60k` INT8 core (`22.0 MB`), `IVF 1024 + PQ M=64` (`74.3 MB`), CUDA CG `mood_proj.npz` | Production catalog hosted via GitHub Releases (`732.7 MB` `.tar.gz`) |
 
 ## Step 1: Build Offline IMDb Director & Cast Credits
@@ -32,27 +32,25 @@ Downloads official IMDb non-commercial TSVs (`name.basics`, `title.crew`, `title
 ```powershell
 python training\train.py `
   --data ".\data\TMDB_movie_dataset_v11.csv" `
-  --imdb-credits-db ".\data\imdb\imdb_credits.sqlite" `
+  --credits-db ".\data\imdb\imdb_credits.sqlite" `
   --output-dir ".\training\models" `
-  --profile full `
-  --save-mood-proj
+  --profile full
 ```
 
 ### Compact Smoke Bundle (Tests / CI)
 ```powershell
 python training\train.py `
   --data ".\data\TMDB_movie_dataset_v11.csv" `
-  --imdb-credits-db ".\data\imdb\imdb_credits.sqlite" `
+  --credits-db ".\data\imdb\imdb_credits.sqlite" `
   --output-dir ".\training\models_smoke" `
   --profile smoke `
   --disable-gpu
 ```
 
 ### Useful Flags
-- `--encoder bge-small|svd`: Select neural `BAAI/bge-small-en-v1.5` (`full` default) or lightweight TF-IDF+SVD (`smoke` default).
-- `--core-int8-size N`: Number of highest-credibility titles stored in exact `core_embeddings_int8.npy` mmap (`60,000` in `full`).
-- `--save-mood-proj`: Fit & export CUDA Conjugate Gradient Ridge `mood_proj.npz` mapping sparse TF-IDF/character mood queries into 384-d BGE space without runtime PyTorch.
-- `--imdb-credits-db PATH`: Optional path to `imdb_credits.sqlite` for director, lead cast, and credit BM25 enrichment.
+- `--encoder bge|svd`: Select neural `BAAI/bge-small-en-v1.5` (`full` / `medium` default) or lightweight TF-IDF+SVD (`smoke` default).
+- `--core-int8-n N`: Number of highest-credibility titles stored in exact `core_embeddings_int8.npy` mmap (`60,000` in `full`; `mood_proj.npz` is always distilled & saved automatically).
+- `--credits-db PATH`: Optional path to `imdb_credits.sqlite` for director, lead cast, and credit BM25 enrichment.
 - `--min-votes N` / `--max-movies N`: Override profile vote floor or Bayesian cap.
 - `--include-adult`: Disable default SafeSearch filtering (`adult == False`).
 - `--save-int8` / `--no-int8` & `--disable-gpu`: Control full-catalog INT8 dump and CPU fallback.

@@ -9,7 +9,44 @@ import hashlib
 import re
 import struct
 import unicodedata
-from typing import Iterable, List, Set
+from typing import Dict, Iterable, List, Set
+
+LANGUAGE_NAMES: Dict[str, str] = {
+    "en": "English",
+    "ja": "Japanese",
+    "fr": "French",
+    "ko": "Korean",
+    "es": "Spanish",
+    "de": "German",
+    "it": "Italian",
+    "zh": "Chinese",
+    "cn": "Cantonese",
+    "hi": "Hindi",
+    "pt": "Portuguese",
+    "ru": "Russian",
+    "sv": "Swedish",
+    "da": "Danish",
+    "no": "Norwegian",
+    "fi": "Finnish",
+    "nl": "Dutch",
+    "pl": "Polish",
+    "tr": "Turkish",
+    "ar": "Arabic",
+    "th": "Thai",
+    "id": "Indonesian",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "ml": "Malayalam",
+    "bn": "Bengali",
+    "fa": "Persian",
+    "he": "Hebrew",
+    "uk": "Ukrainian",
+    "el": "Greek",
+    "cs": "Czech",
+    "hu": "Hungarian",
+    "ro": "Romanian",
+    "vi": "Vietnamese",
+}
 
 _ROMAN_MAP = {
     "ii": "2",

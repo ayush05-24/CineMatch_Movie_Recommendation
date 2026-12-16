@@ -126,7 +126,7 @@ class EngineRegistry:
     def _load_worker(self) -> None:
         try:
             model_dir = self.resolve_model_dir()
-            logger.info("Loading CineMatch v3 bundle from %s (pid=%s)", model_dir, os.getpid())
+            logger.info("Loading CineMatch catalog bundle from %s (pid=%s)", model_dir, os.getpid())
             with self._lock:
                 self._progress = 35
             bundle = EngineBundle(model_dir)

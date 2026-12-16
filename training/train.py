@@ -31,7 +31,6 @@ Builds:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sqlite3
 import tempfile
@@ -41,7 +40,7 @@ from ast import literal_eval
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import pandas as pd
@@ -51,8 +50,10 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import Ridge
 
 try:
+    from training.fetch_catalog import sha256_file
     from training.fetch_imdb_credits import load_credits_lookup
     from training.text_norm import (
+        LANGUAGE_NAMES,
         compact_alnum,
         generate_sym_deletes,
         hash_delete_key,
@@ -61,8 +62,10 @@ try:
         tokenize_query,
     )
 except ImportError:  # pragma: no cover - direct script execution
+    from fetch_catalog import sha256_file  # type: ignore
     from fetch_imdb_credits import load_credits_lookup  # type: ignore
     from text_norm import (  # type: ignore
+        LANGUAGE_NAMES,
         compact_alnum,
         generate_sym_deletes,
         hash_delete_key,
@@ -103,43 +106,6 @@ META_KEYWORD_STOPLIST = {
     "tv special",
 }
 
-LANG_NAME_MAP = {
-    "en": "english",
-    "fr": "french",
-    "es": "spanish",
-    "de": "german",
-    "ja": "japanese",
-    "zh": "chinese",
-    "cn": "cantonese",
-    "ko": "korean",
-    "hi": "hindi",
-    "it": "italian",
-    "pt": "portuguese",
-    "ru": "russian",
-    "ar": "arabic",
-    "sv": "swedish",
-    "da": "danish",
-    "no": "norwegian",
-    "fi": "finnish",
-    "nl": "dutch",
-    "pl": "polish",
-    "tr": "turkish",
-    "th": "thai",
-    "id": "indonesian",
-    "ta": "tamil",
-    "te": "telugu",
-    "ml": "malayalam",
-    "bn": "bengali",
-    "fa": "persian",
-    "he": "hebrew",
-    "uk": "ukrainian",
-    "el": "greek",
-    "cs": "czech",
-    "hu": "hungarian",
-    "ro": "romanian",
-    "vi": "vietnamese",
-}
-
 PROFILE_DEFAULTS = {
     "smoke": {
         "min_votes": 500,
@@ -178,18 +144,6 @@ PROFILE_DEFAULTS = {
         "bge_direct_max": 0,
     },
 }
-
-
-def sha256_file(path: Path) -> str:
-    """Compute hex SHA-256 digest in 4 MB streaming chunks."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        while True:
-            chunk = handle.read(4 * 1024 * 1024)
-            if not chunk:
-                break
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 class MovieRecommenderTrainer:
@@ -515,7 +469,7 @@ class MovieRecommenderTrainer:
                 segs.append("Genres: " + ", ".join(g_list[:4]) + ".")
             if c_list:
                 segs.append("Studios: " + ", ".join(c_list[:3]) + ".")
-            lang_full = LANG_NAME_MAP.get(lang_code, "")
+            lang_full = LANGUAGE_NAMES.get(lang_code, "").lower()
             if lang_full and lang_full != "english":
                 segs.append(f"Language: {lang_full}.")
             elif ctry_list:
@@ -741,6 +695,194 @@ class MovieRecommenderTrainer:
         proj = ridge.coef_.astype(np.float16)
         return tfidf, proj
 
+    def _encode_svd_embeddings(
+        self,
+        mood_docs: List[str],
+        neural_prompts: List[str],
+        sem_indices: np.ndarray,
+        emb_mmap_path: Path,
+    ) -> Tuple[np.memmap, int, TfidfVectorizer, np.ndarray]:
+        """Encode semantic titles via TruncatedSVD (used for compact smoke bundles)."""
+        n_sem = len(sem_indices)
+        sem_texts = [mood_docs[int(idx)] or neural_prompts[int(idx)] for idx in sem_indices]
+        max_features = 10000 if n_sem < 10000 else 28000
+        tfidf = TfidfVectorizer(
+            analyzer="word",
+            ngram_range=(1, 2),
+            min_df=2,
+            max_df=0.70,
+            stop_words="english",
+            max_features=max_features,
+            sublinear_tf=True,
+            dtype=np.float32,
+        )
+        tfidf_matrix = tfidf.fit_transform(sem_texts)
+        actual_components = min(self.n_components, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
+        actual_components = max(
+            self.pq_subspaces, (actual_components // self.pq_subspaces) * self.pq_subspaces
+        )
+        print(f"Fitting TruncatedSVD with {actual_components} components...")
+        svd = TruncatedSVD(n_components=actual_components, random_state=42, algorithm="randomized", n_iter=7)
+        svd.fit(tfidf_matrix)
+        proj_f16 = svd.components_.astype(np.float16)
+
+        sem_emb = np.memmap(emb_mmap_path, dtype=np.float32, mode="w+", shape=(n_sem, actual_components))
+        for start in range(0, n_sem, 50000):
+            end = min(start + 50000, n_sem)
+            dense = svd.transform(tfidf_matrix[start:end]).astype(np.float32)
+            norms = np.clip(np.linalg.norm(dense, axis=1, keepdims=True), 1e-12, None)
+            sem_emb[start:end] = dense / norms
+        return sem_emb, actual_components, tfidf, proj_f16
+
+    def _encode_semantic_embeddings(
+        self,
+        neural_prompts: List[str],
+        mood_docs: List[str],
+        sem_indices: np.ndarray,
+        vote_counts: np.ndarray,
+        emb_mmap_path: Path,
+    ) -> Tuple[np.memmap, int, TfidfVectorizer, np.ndarray]:
+        """Encode semantic titles into a float32 memmap and return (memmap, dim, tfidf, mood_proj)."""
+        if self.encoder != "bge":
+            return self._encode_svd_embeddings(mood_docs, neural_prompts, sem_indices, emb_mmap_path)
+
+        n_sem = len(sem_indices)
+        actual_components = 384
+        sem_emb = np.memmap(emb_mmap_path, dtype=np.float32, mode="w+", shape=(n_sem, actual_components))
+        try:
+            sem_prompts = [neural_prompts[int(idx)] for idx in sem_indices]
+            if self.bge_direct_max > 0 and n_sem > self.bge_direct_max:
+                direct_n = min(self.bge_direct_max, n_sem)
+                self._encode_bge_batches(sem_prompts, sem_emb, np.arange(direct_n))
+                tfidf, proj_f16 = self._fit_mood_projector(
+                    mood_docs, sem_indices[:direct_n], sem_emb, vote_counts
+                )
+                proj_f32 = proj_f16.astype(np.float32).T
+                print(f"Projecting remaining {n_sem - direct_n:,} tail films via distilled vocab...")
+                tail_docs = [mood_docs[int(idx)] for idx in sem_indices[direct_n:]]
+                for s_off in range(0, len(tail_docs), 50000):
+                    e_off = min(s_off + 50000, len(tail_docs))
+                    X_tail = tfidf.transform(tail_docs[s_off:e_off])
+                    dense = (X_tail @ proj_f32).astype(np.float32)
+                    norms = np.clip(np.linalg.norm(dense, axis=1, keepdims=True), 1e-12, None)
+                    sem_emb[direct_n + s_off : direct_n + e_off] = dense / norms
+            else:
+                self._encode_bge_batches(sem_prompts, sem_emb, np.arange(n_sem))
+                sem_emb.flush()
+                tfidf, proj_f16 = self._fit_mood_projector(mood_docs, sem_indices, sem_emb, vote_counts)
+            return sem_emb, actual_components, tfidf, proj_f16
+        except Exception:
+            if getattr(sem_emb, "_mmap", None) is not None:
+                sem_emb._mmap.close()
+            del sem_emb
+            raise
+
+    def _fit_ivf_and_pq(
+        self,
+        sem_emb: np.memmap,
+        sem_indices: np.ndarray,
+        sem_votes: np.ndarray,
+        n_total: int,
+        actual_components: int,
+        batch_size: int = 50000,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Fit credibility-sampled IVF coarse centroids and M-subspace Product Quantizer."""
+        n_sem = len(sem_indices)
+        credible_pos = np.flatnonzero(sem_votes >= 15)
+        if len(credible_pos) < 5000:
+            credible_pos = np.arange(min(n_sem, 80000))
+
+        sample_n = min(100000, len(credible_pos))
+        rng = np.random.default_rng(42)
+        sample_pos = (
+            np.sort(rng.choice(credible_pos, size=sample_n, replace=False))
+            if len(credible_pos) > sample_n
+            else credible_pos
+        )
+        sample_vecs = np.asarray(sem_emb[sample_pos], dtype=np.float32)
+
+        n_clusters = min(self.ivf_clusters, max(8, n_sem // 16))
+        print(f"Fitting credibility-sampled IVF coarse quantizer ({n_clusters} clusters on {sample_n:,} films)...")
+        ivf_km = MiniBatchKMeans(
+            n_clusters=n_clusters, batch_size=4096, n_init=2, max_iter=35, random_state=42
+        )
+        ivf_km.fit(sample_vecs)
+        ivf_centroids = ivf_km.cluster_centers_.astype(np.float32)
+        ivf_centroids /= np.clip(np.linalg.norm(ivf_centroids, axis=1, keepdims=True), 1e-12, None)
+
+        cluster_assignments = np.empty(n_sem, dtype=np.int32)
+        centroids_t = ivf_centroids.T
+        for start in range(0, n_sem, batch_size):
+            end = min(start + batch_size, n_sem)
+            sims = np.asarray(sem_emb[start:end], dtype=np.float32) @ centroids_t
+            cluster_assignments[start:end] = np.argmax(sims, axis=1).astype(np.int32)
+
+        order_in_sem = np.argsort(cluster_assignments, kind="stable")
+        sorted_clusters = cluster_assignments[order_in_sem]
+        ivf_indices = sem_indices[order_in_sem].astype(np.int32)
+        counts = np.bincount(sorted_clusters, minlength=n_clusters)
+        ivf_offsets = np.zeros(n_clusters + 1, dtype=np.int32)
+        np.cumsum(counts, out=ivf_offsets[1:])
+
+        m_sub = self.pq_subspaces
+        subdim = actual_components // m_sub
+        print(f"Fitting credibility-sampled Product Quantizer (M={m_sub}, subdim={subdim}, k=256)...")
+        pq_sample = sample_vecs[: min(50000, len(sample_vecs))]
+        pq_codebooks = np.empty((m_sub, 256, subdim), dtype=np.float32)
+        for m in range(m_sub):
+            s_col, e_col = m * subdim, (m + 1) * subdim
+            km = MiniBatchKMeans(n_clusters=256, batch_size=2048, n_init=2, max_iter=30, random_state=42 + m)
+            km.fit(pq_sample[:, s_col:e_col])
+            pq_codebooks[m] = km.cluster_centers_.astype(np.float32)
+
+        pq_codes = np.zeros((n_total, m_sub), dtype=np.uint8)
+        for start in range(0, n_sem, batch_size):
+            end = min(start + batch_size, n_sem)
+            batch_vecs = np.asarray(sem_emb[start:end], dtype=np.float32)
+            global_idx = sem_indices[start:end]
+            for m in range(m_sub):
+                s_col, e_col = m * subdim, (m + 1) * subdim
+                sub = batch_vecs[:, s_col:e_col]
+                cb = pq_codebooks[m]
+                cb_norm2 = np.sum(cb * cb, axis=1)
+                dists = cb_norm2[None, :] - 2.0 * (sub @ cb.T)
+                pq_codes[global_idx, m] = np.argmin(dists, axis=1).astype(np.uint8)
+
+        return pq_codes, pq_codebooks, ivf_centroids, ivf_indices, ivf_offsets
+
+    def _write_int8_memmap(
+        self,
+        filename: str,
+        total_rows: int,
+        actual_components: int,
+        sem_emb: np.memmap,
+        sem_indices: np.ndarray,
+        sem_positions: np.ndarray,
+        label: str,
+        batch_size: int = 50000,
+    ) -> None:
+        """Write an int8 quantized vector memmap for either Tier-1 core or full catalog."""
+        out_path = self.output_dir / filename
+        out_arr = np.lib.format.open_memmap(
+            out_path, mode="w+", dtype=np.int8, shape=(total_rows, actual_components)
+        )
+        try:
+            out_arr[:] = 0
+            for start in range(0, len(sem_positions), batch_size):
+                end = min(start + batch_size, len(sem_positions))
+                pos_slice = sem_positions[start:end]
+                vecs = np.asarray(sem_emb[pos_slice], dtype=np.float32)
+                out_arr[sem_indices[pos_slice]] = np.clip(np.round(vecs * 127.0), -127, 127).astype(np.int8)
+            out_arr.flush()
+        finally:
+            if getattr(out_arr, "_mmap", None) is not None:
+                out_arr._mmap.close()
+            del out_arr
+        print(
+            f"Saved {label} ({total_rows:,} x {actual_components}, "
+            f"{out_path.stat().st_size / 1024**2:.1f} MB)"
+        )
+
     def vectorize_and_compress(
         self,
         df: pd.DataFrame,
@@ -760,185 +902,63 @@ class MovieRecommenderTrainer:
 
         with tempfile.TemporaryDirectory(dir=self.output_dir) as tmpdir:
             emb_mmap_path = Path(tmpdir) / "sem_emb_f32.dat"
-
-            if self.encoder == "bge":
-                actual_components = 384
-                sem_emb = np.memmap(emb_mmap_path, dtype=np.float32, mode="w+", shape=(n_sem, actual_components))
-                try:
-                    sem_prompts = [neural_prompts[int(idx)] for idx in sem_indices]
-                    if self.bge_direct_max > 0 and n_sem > self.bge_direct_max:
-                        direct_n = min(self.bge_direct_max, n_sem)
-                        self._encode_bge_batches(sem_prompts, sem_emb, np.arange(direct_n))
-                        tfidf, proj_f16 = self._fit_mood_projector(
-                            mood_docs, sem_indices[:direct_n], sem_emb, vote_counts
-                        )
-                        proj_f32 = proj_f16.astype(np.float32).T
-                        print(f"Projecting remaining {n_sem - direct_n:,} tail films via distilled vocab...")
-                        tail_docs = [mood_docs[int(idx)] for idx in sem_indices[direct_n:]]
-                        for s_off in range(0, len(tail_docs), 50000):
-                            e_off = min(s_off + 50000, len(tail_docs))
-                            X_tail = tfidf.transform(tail_docs[s_off:e_off])
-                            dense = (X_tail @ proj_f32).astype(np.float32)
-                            norms = np.clip(np.linalg.norm(dense, axis=1, keepdims=True), 1e-12, None)
-                            sem_emb[direct_n + s_off : direct_n + e_off] = dense / norms
-                    else:
-                        self._encode_bge_batches(sem_prompts, sem_emb, np.arange(n_sem))
-                        sem_emb.flush()
-                        tfidf, proj_f16 = self._fit_mood_projector(mood_docs, sem_indices, sem_emb, vote_counts)
-                except Exception:
-                    if getattr(sem_emb, "_mmap", None) is not None:
-                        sem_emb._mmap.close()
-                    del sem_emb
-                    raise
-            else:
-                # Lightweight SVD path (used strictly for fast CI models_smoke generation)
-                sem_texts = [mood_docs[int(idx)] or neural_prompts[int(idx)] for idx in sem_indices]
-                max_features = 10000 if n_sem < 10000 else 28000
-                tfidf = TfidfVectorizer(
-                    analyzer="word",
-                    ngram_range=(1, 2),
-                    min_df=2,
-                    max_df=0.70,
-                    stop_words="english",
-                    max_features=max_features,
-                    sublinear_tf=True,
-                    dtype=np.float32,
-                )
-                tfidf_matrix = tfidf.fit_transform(sem_texts)
-                actual_components = min(self.n_components, tfidf_matrix.shape[0] - 1, tfidf_matrix.shape[1] - 1)
-                actual_components = max(
-                    self.pq_subspaces, (actual_components // self.pq_subspaces) * self.pq_subspaces
-                )
-                print(f"Fitting TruncatedSVD with {actual_components} components...")
-                svd = TruncatedSVD(n_components=actual_components, random_state=42, algorithm="randomized", n_iter=7)
-                svd.fit(tfidf_matrix)
-                proj_f16 = svd.components_.astype(np.float16)
-
-                sem_emb = np.memmap(emb_mmap_path, dtype=np.float32, mode="w+", shape=(n_sem, actual_components))
-                for start in range(0, n_sem, 50000):
-                    end = min(start + 50000, n_sem)
-                    dense = svd.transform(tfidf_matrix[start:end]).astype(np.float32)
-                    norms = np.clip(np.linalg.norm(dense, axis=1, keepdims=True), 1e-12, None)
-                    sem_emb[start:end] = dense / norms
-
+            sem_emb, actual_components, tfidf, proj_f16 = self._encode_semantic_embeddings(
+                neural_prompts, mood_docs, sem_indices, vote_counts, emb_mmap_path
+            )
             try:
                 sem_emb.flush()
-
-                # Fit IVF-1024 and PQ-64 on CREDIBLE films (avoid 0-vote noise corrupting quantizers)
-                credible_sample_mask = sem_votes >= 15
-                credible_pos = np.flatnonzero(credible_sample_mask)
-                if len(credible_pos) < 5000:
-                    credible_pos = np.arange(min(n_sem, 80000))
-
-                sample_n = min(100000, len(credible_pos))
-                rng = np.random.default_rng(42)
-                sample_pos = (
-                    np.sort(rng.choice(credible_pos, size=sample_n, replace=False))
-                    if len(credible_pos) > sample_n
-                    else credible_pos
+                pq_codes, pq_codebooks, ivf_centroids, ivf_indices, ivf_offsets = self._fit_ivf_and_pq(
+                    sem_emb, sem_indices, sem_votes, n, actual_components
                 )
-                sample_vecs = np.asarray(sem_emb[sample_pos], dtype=np.float32)
-
-                n_clusters = min(self.ivf_clusters, max(8, n_sem // 16))
-                print(f"Fitting credibility-sampled IVF coarse quantizer ({n_clusters} clusters on {sample_n:,} films)...")
-                ivf_km = MiniBatchKMeans(
-                    n_clusters=n_clusters, batch_size=4096, n_init=2, max_iter=35, random_state=42
-                )
-                ivf_km.fit(sample_vecs)
-                ivf_centroids = ivf_km.cluster_centers_.astype(np.float32)
-                ivf_centroids /= np.clip(np.linalg.norm(ivf_centroids, axis=1, keepdims=True), 1e-12, None)
-
-                cluster_assignments = np.empty(n_sem, dtype=np.int32)
-                centroids_t = ivf_centroids.T
-                batch_size = 50000
-                for start in range(0, n_sem, batch_size):
-                    end = min(start + batch_size, n_sem)
-                    sims = np.asarray(sem_emb[start:end], dtype=np.float32) @ centroids_t
-                    cluster_assignments[start:end] = np.argmax(sims, axis=1).astype(np.int32)
-
-                order_in_sem = np.argsort(cluster_assignments, kind="stable")
-                sorted_clusters = cluster_assignments[order_in_sem]
-                ivf_indices = sem_indices[order_in_sem].astype(np.int32)
-                counts = np.bincount(sorted_clusters, minlength=n_clusters)
-                ivf_offsets = np.zeros(n_clusters + 1, dtype=np.int32)
-                np.cumsum(counts, out=ivf_offsets[1:])
-
-                m_sub = self.pq_subspaces
-                subdim = actual_components // m_sub
-                print(f"Fitting credibility-sampled Product Quantizer (M={m_sub}, subdim={subdim}, k=256)...")
-                pq_sample_n = min(50000, len(sample_vecs))
-                pq_sample = sample_vecs[:pq_sample_n]
-                pq_codebooks = np.empty((m_sub, 256, subdim), dtype=np.float32)
-                for m in range(m_sub):
-                    s_col, e_col = m * subdim, (m + 1) * subdim
-                    km = MiniBatchKMeans(n_clusters=256, batch_size=2048, n_init=2, max_iter=30, random_state=42 + m)
-                    km.fit(pq_sample[:, s_col:e_col])
-                    pq_codebooks[m] = km.cluster_centers_.astype(np.float32)
-
-                pq_codes = np.zeros((n, m_sub), dtype=np.uint8)
-                for start in range(0, n_sem, batch_size):
-                    end = min(start + batch_size, n_sem)
-                    batch_vecs = np.asarray(sem_emb[start:end], dtype=np.float32)
-                    global_idx = sem_indices[start:end]
-                    for m in range(m_sub):
-                        s_col, e_col = m * subdim, (m + 1) * subdim
-                        sub = batch_vecs[:, s_col:e_col]
-                        cb = pq_codebooks[m]
-                        cb_norm2 = np.sum(cb * cb, axis=1)
-                        dists = cb_norm2[None, :] - 2.0 * (sub @ cb.T)
-                        pq_codes[global_idx, m] = np.argmin(dists, axis=1).astype(np.uint8)
-
-                # Save Tier-1 Exact Credible Core (top core_int8_n films indexed 0..core_n-1 -> 23 MB mmap)
                 if self.core_int8_n > 0:
                     core_n = min(self.core_int8_n, n)
-                    core_path = self.output_dir / "core_embeddings_int8.npy"
-                    core_arr = np.lib.format.open_memmap(
-                        core_path, mode="w+", dtype=np.int8, shape=(core_n, actual_components)
+                    self._write_int8_memmap(
+                        filename="core_embeddings_int8.npy",
+                        total_rows=core_n,
+                        actual_components=actual_components,
+                        sem_emb=sem_emb,
+                        sem_indices=sem_indices,
+                        sem_positions=np.flatnonzero(sem_indices < core_n),
+                        label="Tier-1 core_embeddings_int8.npy",
                     )
-                    try:
-                        core_arr[:] = 0
-                        # Map sem_indices that fall in 0..core_n-1
-                        in_core_pos = np.flatnonzero(sem_indices < core_n)
-                        for s_p in range(0, len(in_core_pos), batch_size):
-                            e_p = min(s_p + batch_size, len(in_core_pos))
-                            pos_slice = in_core_pos[s_p:e_p]
-                            vecs = np.asarray(sem_emb[pos_slice], dtype=np.float32)
-                            q_vecs = np.clip(np.round(vecs * 127.0), -127, 127).astype(np.int8)
-                            core_arr[sem_indices[pos_slice]] = q_vecs
-                        core_arr.flush()
-                    finally:
-                        if getattr(core_arr, "_mmap", None) is not None:
-                            core_arr._mmap.close()
-                        del core_arr
-                    print(
-                        f"Saved Tier-1 core_embeddings_int8.npy ({core_n:,} x {actual_components}, "
-                        f"{core_path.stat().st_size / 1024**2:.1f} MB)"
-                    )
-
                 if self.save_int8:
-                    int8_path = self.output_dir / "embeddings_int8.npy"
-                    int8_arr = np.lib.format.open_memmap(
-                        int8_path, mode="w+", dtype=np.int8, shape=(n, actual_components)
+                    self._write_int8_memmap(
+                        filename="embeddings_int8.npy",
+                        total_rows=n,
+                        actual_components=actual_components,
+                        sem_emb=sem_emb,
+                        sem_indices=sem_indices,
+                        sem_positions=np.arange(n_sem),
+                        label="full embeddings_int8.npy",
                     )
-                    try:
-                        int8_arr[:] = 0
-                        for start in range(0, n_sem, batch_size):
-                            end = min(start + batch_size, n_sem)
-                            batch_vecs = np.asarray(sem_emb[start:end], dtype=np.float32)
-                            q_batch = np.clip(np.round(batch_vecs * 127.0), -127, 127).astype(np.int8)
-                            int8_arr[sem_indices[start:end]] = q_batch
-                        int8_arr.flush()
-                    finally:
-                        if getattr(int8_arr, "_mmap", None) is not None:
-                            int8_arr._mmap.close()
-                        del int8_arr
-                    print(f"Saved full embeddings_int8.npy ({int8_path.stat().st_size / 1024**2:.1f} MB)")
             finally:
                 if getattr(sem_emb, "_mmap", None) is not None:
                     sem_emb._mmap.close()
                 del sem_emb
 
         return pq_codes, pq_codebooks, ivf_centroids, ivf_indices, ivf_offsets, sem_indices, tfidf, proj_f16
+
+    @staticmethod
+    def _append_symdelete_entries(
+        t_norm: str,
+        o_norm: str,
+        idx: int,
+        votes_val: int,
+        seen_sym_phrases: Set[str],
+        sym_phrases: List[Tuple[int, str, int, int]],
+        sym_edges: List[Tuple[int, int]],
+    ) -> None:
+        """Register normalized title variants and their Symmetric Delete edges."""
+        variants = [t_norm, strip_leading_article(t_norm), compact_alnum(t_norm)]
+        if o_norm:
+            variants.append(o_norm)
+        for variant in variants:
+            if len(variant) >= 3 and variant not in seen_sym_phrases:
+                seen_sym_phrases.add(variant)
+                pid = len(sym_phrases)
+                sym_phrases.append((pid, variant, idx, votes_val))
+                for del_key in generate_sym_deletes(variant, prefix_len=11, max_distance=2):
+                    sym_edges.append((hash_delete_key(del_key), pid))
 
     def save_search_db(self, df: pd.DataFrame) -> None:
         """Build disk-backed SQLite DB with B-Tree prefix, FTS5 trigram, multi-field BM25, and SymDelete."""
@@ -1073,16 +1093,9 @@ class MovieRecommenderTrainer:
                 )
 
                 if idx < sym_limit and t_norm:
-                    variants = [t_norm, strip_leading_article(t_norm), compact_alnum(t_norm)]
-                    if o_norm:
-                        variants.append(o_norm)
-                    for variant in variants:
-                        if len(variant) >= 3 and variant not in seen_sym_phrases:
-                            seen_sym_phrases.add(variant)
-                            pid = len(sym_phrases)
-                            sym_phrases.append((pid, variant, idx, int(votes[idx])))
-                            for del_key in generate_sym_deletes(variant, prefix_len=11, max_distance=2):
-                                sym_edges.append((hash_delete_key(del_key), pid))
+                    self._append_symdelete_entries(
+                        t_norm, o_norm, idx, int(votes[idx]), seen_sym_phrases, sym_phrases, sym_edges
+                    )
 
                 if len(batch_rows) >= 25000:
                     con.executemany(

@@ -27,7 +27,7 @@ python training\fetch_catalog.py verify --model-dir .\training\models_smoke
 # 2. Run Django security & system checks
 python manage.py check --deploy
 
-# 3. Run 26 automated unit, API, and security tests
+# 3. Run 27 automated unit, API, and security tests
 python manage.py test --verbosity=2
 
 # 4. Run full-catalog Golden Relevance & latency benchmark
