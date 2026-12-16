@@ -1,6 +1,6 @@
 {% extends "recommender/base.html" %}
 
-{% block title %}Matches for {{ input_movie_name }} — CineMatch{% endblock %}
+{% block title %}Matches For {{ input_movie_name }} — CineMatch{% endblock %}
 
 {% block topbar_actions %}
 <a href="/" class="btn btn--ghost btn--sm">New Search</a>
@@ -8,84 +8,114 @@
 
 {% block content %}
 <main class="page-main results-page" data-results-root>
-    <!-- Source Summary & Backdrop Banner -->
+    <!-- Source Summary, Seed Poster/Description & Rich Backdrop -->
     <section class="source-hero">
         {% if source_movie.backdrop_url %}
         <img src="{{ source_movie.backdrop_url }}" alt="" class="source-hero__bg">
         {% endif %}
         <div class="source-hero__scrim"></div>
+
         <div class="source-hero__inner">
             {% if corrected_from %}
             <div class="correction-banner" role="status">
                 Auto-corrected from <strong>&ldquo;{{ corrected_from }}&rdquo;</strong> to <strong>{{ input_movie_name }}</strong>.
-                <a href="/" class="correction-banner__link">Search another title</a>
+                <a href="/" class="correction-banner__link">Search Another Title</a>
             </div>
             {% endif %}
 
-            <div class="source-hero__head">
-                <div>
-                    <p class="eyebrow-tag">
-                        {% if mood_query %}MOOD &amp; PLOT DISCOVERY{% elif seed_movies|length > 1 %}MULTI-FILM BLEND{% else %}SIMILAR TO{% endif %}
-                    </p>
-                    <h1 class="results-title">{{ input_movie_name }}</h1>
-                    <p class="results-sub">
-                        {{ total_recommendations }} curated matches
-                        {% if latency_ms %}&middot; computed in {{ latency_ms }} ms{% endif %}
-                        &middot; Mode: {{ active_spec.discovery_mode|title }}
-                    </p>
-                </div>
-                <div class="source-hero__ctas">
-                    <button type="button" class="btn btn--ghost btn--sm" data-copy-share-url>Copy Share Link</button>
-                    {% if source_movie.id %}
-                    <button type="button" class="btn btn--ghost btn--sm" data-watchlist-toggle="{{ source_movie.id }}" data-movie-id="{{ source_movie.id }}" data-movie-title="{{ source_movie.display_title|default:input_movie_name }}" data-movie-poster="{{ source_movie.poster_thumb|default:'' }}" data-movie-year="{{ source_movie.release_date }}" data-movie-rating="{{ source_movie.rating_num }}">+ Save Source</button>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="source-facts">
-                {% if source_movie.directors %}
-                <div class="fact-chip">
-                    <span class="fact-chip__label">Director</span>
-                    <span class="fact-chip__val">{{ source_movie.directors|slice:":2"|join:", " }}</span>
+            <div class="source-hero__layout {% if source_movie.poster_url and not mood_query %}source-hero__layout--with-poster{% endif %}">
+                {% if source_movie.poster_url and not mood_query %}
+                <div class="source-hero__poster">
+                    <div class="poster-frame poster-frame--2x3">
+                        <img src="{{ source_movie.poster_url }}" alt="{{ source_movie.display_title|default:input_movie_name }}" class="poster-img">
+                    </div>
                 </div>
                 {% endif %}
-                <div class="fact-chip">
-                    <span class="fact-chip__label">Studio</span>
-                    <span class="fact-chip__val">{{ source_movie.companies|slice:":2"|join:", "|default:source_movie.production }}</span>
-                </div>
-                <div class="fact-chip">
-                    <span class="fact-chip__label">Genres</span>
-                    <span class="fact-chip__val">{{ source_movie.genres|slice:":3"|join:", "|default:"Mixed" }}</span>
-                </div>
-                <div class="fact-chip">
-                    <span class="fact-chip__label">Rating</span>
-                    <span class="fact-chip__val">{{ source_movie.rating }}</span>
-                </div>
-                <div class="fact-chip">
-                    <span class="fact-chip__label">Release</span>
-                    <span class="fact-chip__val">{{ source_movie.release_date }}</span>
-                </div>
-            </div>
 
-            <!-- Interactive Steering Tweak Chips -->
-            <div class="steering-bar" aria-label="Quick result steering">
-                <span class="steering-bar__label">Steer results:</span>
-                <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'balanced' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="balanced">Balanced</button>
-                <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'hidden_gems' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="hidden_gems">Hidden Gems</button>
-                <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'critics' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="critics">Critically Acclaimed</button>
-                <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'pure_similarity' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="pure_similarity">Pure Match</button>
-                <button type="button" class="steer-chip {% if active_spec.min_year == 2015 %}is-active{% endif %}" data-steer-param="min_year" data-steer-val="2015">Modern (2015+)</button>
-                <button type="button" class="steer-chip {% if active_spec.max_runtime == 100 %}is-active{% endif %}" data-steer-param="max_runtime" data-steer-val="100">Under 100 min</button>
-                <button type="button" class="steer-chip {% if active_spec.min_rating == 7.5 %}is-active{% endif %}" data-steer-param="min_rating" data-steer-val="7.5">7.5+ Rated</button>
-                <button type="button" class="steer-chip {% if active_spec.exclude_same_company %}is-active{% endif %}" data-steer-param="exclude_same_company" data-steer-val="true">Fresh Studios</button>
+                <div class="source-hero__details">
+                    <div class="source-hero__head">
+                        <div>
+                            <p class="eyebrow-tag">
+                                {% if mood_query %}Mood &amp; Plot Discovery{% elif seed_movies|length > 1 %}Multi-Film Blend{% else %}Similar Films To{% endif %}
+                            </p>
+                            <h1 class="results-title">{% if mood_query %}{{ input_movie_name|capfirst }}{% else %}{{ input_movie_name }}{% endif %}</h1>
+                            <p class="results-sub">
+                                Showing <span data-shown-count>{{ total_recommendations }}</span>
+                                {% if mood_query %}Mood Matches{% elif seed_movies|length > 1 %}Blended Recommendations{% else %}Similar Recommendations{% endif %}
+                                &middot; Style: {{ discovery_mode_label|default:"Balanced" }}
+                            </p>
+                        </div>
+                        <div class="source-hero__ctas">
+                            <button type="button" class="btn btn--ghost btn--sm" data-copy-share-url>Copy Share Link</button>
+                            {% if source_movie.id and not mood_query and seed_movies|length <= 1 %}
+                            <button
+                                type="button"
+                                class="btn btn--ghost btn--sm"
+                                data-watchlist-toggle="{{ source_movie.id }}"
+                                data-movie-id="{{ source_movie.id }}"
+                                data-movie-title="{{ source_movie.display_title|default:input_movie_name }}"
+                                data-movie-poster="{{ source_movie.poster_thumb|default:'' }}"
+                                data-movie-year="{{ source_movie.release_date }}"
+                                data-movie-rating="{{ source_movie.rating_num }}"
+                            >+ Save Film</button>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if source_movie.tagline %}
+                    <p class="detail-tagline">&ldquo;{{ source_movie.tagline }}&rdquo;</p>
+                    {% endif %}
+
+                    {% if source_movie.overview %}
+                    <p class="source-hero__overview">{{ source_movie.overview }}</p>
+                    {% endif %}
+
+                    <div class="source-facts">
+                        {% if source_movie.directors %}
+                        <div class="fact-chip">
+                            <span class="fact-chip__label">Director</span>
+                            <span class="fact-chip__val">{{ source_movie.directors|slice:":2"|join:", " }}</span>
+                        </div>
+                        {% endif %}
+                        <div class="fact-chip">
+                            <span class="fact-chip__label">Studio</span>
+                            <span class="fact-chip__val">{{ source_movie.companies|slice:":2"|join:", "|default:source_movie.production }}</span>
+                        </div>
+                        <div class="fact-chip">
+                            <span class="fact-chip__label">Genres</span>
+                            <span class="fact-chip__val">{{ source_movie.genres|slice:":3"|join:", "|default:"All Genres" }}</span>
+                        </div>
+                        <div class="fact-chip">
+                            <span class="fact-chip__label">Rating</span>
+                            <span class="fact-chip__val">{{ source_movie.rating }}</span>
+                        </div>
+                        <div class="fact-chip">
+                            <span class="fact-chip__label">Release</span>
+                            <span class="fact-chip__val">{{ source_movie.release_date }}</span>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Steering Tweak Chips -->
+                    <div class="steering-bar" aria-label="Quick result steering">
+                        <span class="steering-bar__label">Steer Results:</span>
+                        <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'balanced' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="balanced">Balanced</button>
+                        <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'hidden_gems' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="hidden_gems">Hidden Gems</button>
+                        <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'critics' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="critics">Critically Acclaimed</button>
+                        <button type="button" class="steer-chip {% if active_spec.discovery_mode == 'pure_similarity' %}is-active{% endif %}" data-steer-param="mode" data-steer-val="pure_similarity">Pure Match</button>
+                        <button type="button" class="steer-chip {% if active_spec.min_year == 2015 %}is-active{% endif %}" data-steer-param="min_year" data-steer-val="2015">Modern (2015+)</button>
+                        <button type="button" class="steer-chip {% if active_spec.max_runtime == 100 %}is-active{% endif %}" data-steer-param="max_runtime" data-steer-val="100">Under 100 Min</button>
+                        <button type="button" class="steer-chip {% if active_spec.min_rating == 7.5 %}is-active{% endif %}" data-steer-param="min_rating" data-steer-val="7.5">7.5+ Rated</button>
+                        <button type="button" class="steer-chip {% if active_spec.exclude_same_company %}is-active{% endif %}" data-steer-param="exclude_same_company" data-steer-val="true">Fresh Studios</button>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
 
-    <!-- Upgraded Movie Card System -->
+    <!-- Editorial Movie Card System (Clean Posters, Card-Body Scores & Inline Full Synopsis) -->
     <section class="results-section">
         {% if recommended_movies %}
-        <div class="results-grid">
+        <div class="results-grid" data-results-grid>
             {% for movie in recommended_movies %}
             <article
                 class="movie-card"
@@ -102,41 +132,47 @@
                         {% else %}
                         <div class="poster-fallback"><span>{{ movie.title }}</span></div>
                         {% endif %}
-                        <span class="poster-badge poster-badge--rank">#{{ movie.rank }}</span>
-                        <span class="poster-badge poster-badge--match">{{ movie.match_pct }}% Match</span>
-                        <span class="poster-badge poster-badge--rating">&#9733; {{ movie.rating_num }}</span>
                     </div>
                 </a>
 
                 <div class="movie-card__body">
+                    <div class="movie-card__score-row">
+                        <span class="card-rank">#{{ movie.rank }}</span>
+                        <span class="card-match">{{ movie.match_pct }}% Match</span>
+                        <span class="card-rating star-inline">&#9733; {{ movie.rating_num }}</span>
+                    </div>
+
                     <div class="movie-card__head">
                         <h2 class="movie-card__title">
                             <a href="{% url 'recommender:movie_detail' movie.id %}">{{ movie.display_title }}</a>
                         </h2>
                         <p class="movie-card__meta">
                             <span>{{ movie.release_date }}</span>
-                            {% if movie.runtime %}<span>&middot; {{ movie.runtime }}m</span>{% endif %}
-                            <span>&middot; {{ movie.language }}</span>
-                            <span>&middot; {{ movie.votes }} votes</span>
+                            {% if movie.runtime %}<span>&middot; {{ movie.runtime }} min</span>{% endif %}
+                            <span>&middot; {{ movie.language_label|default:movie.language }}</span>
+                            <span>&middot; {{ movie.votes }} Votes</span>
                             {% if movie.directors %}<span>&middot; Dir. {{ movie.directors.0 }}</span>{% endif %}
                         </p>
                     </div>
 
                     {% if movie.match_reasons %}
-                    <div class="xai-reasons">
+                    <div class="match-reasons">
                         {% for reason in movie.match_reasons %}
-                        <span class="xai-pill">{{ reason }}</span>
+                        <span class="reason-tag">{{ reason }}</span>
                         {% endfor %}
                     </div>
                     {% endif %}
 
-                    <div class="genre-tags">
-                        {% for genre in movie.genres|slice:":3" %}
-                        <span class="genre-tag">{{ genre }}</span>
-                        {% endfor %}
-                    </div>
+                    {% if movie.genres %}
+                    <p class="genre-line">{{ movie.genres|slice:":3"|join:" · " }}</p>
+                    {% endif %}
 
-                    <p class="movie-card__synopsis">{{ movie.description }}</p>
+                    <div class="synopsis-wrap" data-synopsis-wrap>
+                        <p class="movie-card__synopsis" data-synopsis-text>{{ movie.overview|default:movie.description }}</p>
+                        {% if movie.overview|length > 150 %}
+                        <button type="button" class="synopsis-toggle" data-synopsis-toggle aria-expanded="false">Read More</button>
+                        {% endif %}
+                    </div>
 
                     <div class="movie-card__actions">
                         <a href="{% url 'recommender:recommendations' %}?movie_id={{ movie.id }}" class="btn btn--primary btn--sm">More Like This</a>
@@ -155,13 +191,24 @@
             </article>
             {% endfor %}
         </div>
+
+        {% if can_load_more %}
+        <div class="results-pagination" data-pagination-wrap>
+            <button type="button" class="btn btn--surface btn--lg" data-load-more>
+                Show More Recommendations (Up to 30)
+            </button>
+        </div>
+        {% endif %}
+
         {% else %}
         <div class="empty-panel">
-            <h2>No matches met all active filters</h2>
+            <h2>No Matches Met All Active Filters</h2>
             <p>Try loosening the year range, lowering the minimum rating, or switching back to Balanced discovery.</p>
             <a href="{% url 'recommender:recommendations' %}?movie={{ input_movie_name|urlencode }}" class="btn btn--primary">Reset Filters</a>
         </div>
         {% endif %}
     </section>
 </main>
+
+{{ results_query_context|json_script:"results-query-context" }}
 {% endblock %}

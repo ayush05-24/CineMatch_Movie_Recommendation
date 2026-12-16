@@ -2,6 +2,20 @@
 
 All notable changes to CineMatch are documented in this file.
 
+## [3.2.0] - 2026-12-16
+
+### Changed & Added
+- **Streaming-Grade UX & Visual Redesign:**
+  - Switched typography from `Plus Jakarta Sans` + `JetBrains Mono` to **`Inter`** (tabular numerals across scores/years/votes) and **`Instrument Serif`** (italic cinema quotes), removing developer monospace styling across movie cards and discovery rails.
+  - Upgraded the homepage hero to a **centered search console** beneath a **12-film rotating Catalog Spotlight** (dual-layer crossfading backdrops with prev/next controls) and rotating cinema headlines + iconic quotes.
+  - Added a seed **`2:3` poster frame**, **full seed synopsis/tagline**, and brighter ambient backdrop to the results header while removing user-facing `computed in X ms` latency noise.
+  - Moved `% Match`, `#Rank`, and `★ Rating` off `2:3` posters into a dedicated card score header (leaving poster artwork 100% unobstructed), replaced green highlighted boxes with restrained neutral `.reason-tag` chips, added **inline `Read More` / `Show Less` full-synopsis toggles** directly on every card, and standardized word casing (`Hidden Gems`, `Pure Semantic Match`, full language names, Title-cased theme tags).
+- **`Show More` Pagination (Up to 30 Films) & Repeat-Visit UX:**
+  - Added prefix-consistent `offset` pagination (`offset=0&count=15` -> `offset=15&count=15` up to 30 films) across `QuerySpec`, `RecommendationQuerySerializer`, `RecommendationService`, and the **Show More Recommendations** button.
+  - Added **`Surprise Me`** roulette, **`Jump Back In`** (`localStorage` recent explorations strip), **1-click Tonight's Vibes** shortcuts, `/` search keyboard shortcut, non-intrusive toast notifications, `.gitattributes` LF manifest hardening (`c2648c2`), and grew automated tests in `recommender/tests.py` to `27`.
+
+---
+
 ## [3.1.0] - 2026-12-15
 
 ### Added

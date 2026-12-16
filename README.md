@@ -44,7 +44,7 @@ CineMatch v3.1 pairs **offline GPU-encoded `BAAI/bge-small-en-v1.5` (384-d) Tran
 
 <div align="center">
   <img src="./assets/images-for-readme/Header.png" alt="CineMatch Dark Screening Room Hero Preview" width="100%" style="border-radius: 8px; margin-bottom: 15px;" />
-  <p><i>Netflix-inspired dark screening-room hero with widescreen TMDB backdrop spotlight, multi-mode search console, and Live Taste Profile poster rail.</i></p>
+  <p><i>Streaming-grade hero featuring a rotating 12-film Catalog Spotlight backdrop, rotating cinema quotes, centered multi-mode search console, Surprise Me roulette, and Tonight's Vibes shortcuts.</i></p>
 </div>
 
 <details>
@@ -76,13 +76,13 @@ CineMatch v3.1 pairs **offline GPU-encoded `BAAI/bge-small-en-v1.5` (384-d) Tran
 - **Tier-1 Exact Core + Tier-2 IVF-PQ + Credibility/Format Ranking**: Combines an exact memory-mapped INT8 core (`60,000` top films, zero IVF misses) with credibility-sampled `IVF-1024 + PQ-64` and scoped BM25 RRF; suppresses low-vote `0`-vote stub/short/documentary/TV-movie mismatches (`9/9` Golden Relevance HitRate@10, `0/90` low-vote leakage), enforces **MMR** diversity (`0.3515` avg ILD), caps same-director repetition (`<= 3`), and explains every card with director, cast, studio, and theme XAI badges.
 
 ### Advanced Features
-- **Netflix-Inspired Cinema UI & Interactive Steering**: Full-bleed `16:9` backdrop spotlight, horizontal discovery shelves (*Essential Cinema*, *Hidden Gems*, *World Cinema*, *Under 95 Minutes*), collapsible filter drawer (genre, year, runtime, language, rating, mode), one-click steering chips, Film Details Modal + `/movies/<tmdb_id>/` route, and shareable `GET /recommendations/` links.
-- **Zero-Auth Session Personalization**: Client-side `localStorage` **My List** watchlist drawer, `"Hide"` negative feedback steering (`dislike_ids`), dynamic `"Picked For Your Session"` rail, and JSON export.
+- **Streaming-Grade Cinema UI & Rotating Spotlight**: `Inter` + `Instrument Serif` typography (zero monospace clutter), 12-film crossfading hero spotlight with manual prev/next controls, rotating cinema quotes, centered search console, **seed poster + full synopsis header**, clean unobstructed `2:3` posters (with `#Rank · Match % · ★ Rating` in card headers), neutral editorial match chips, inline **`Read More` full-description toggles**, **`Show More` pagination up to 30 films**, collapsible filters, Film Details Modal, and shareable `/recommendations/` + `/movies/<tmdb_id>/` links.
+- **High-Retention Session Personalization**: **Surprise Me** roulette, **Jump Back In** recent search history, 1-click **Tonight's Vibes**, `localStorage` **My List** drawer, `"Hide"` negative feedback steering, dynamic `"Picked For Your Session"` rail, `/` keyboard shortcut, toast feedback, and JSON export.
 - **Fork-Safe Gunicorn Startup**: `gunicorn.conf.py` pre-initializes OpenBLAS thread limits (`OPENBLAS_NUM_THREADS=1`) and loads the engine inside `post_worker_init` after fork, preventing worker-thread loss and memory ballooning on Render.
 
 ### Developer Features
 - **SOLID Modular Architecture**: Separated into `domain/`, `repositories/`, `ranking/`, `services/`, `api/` (DRF v1), and `web/` views with zero `pickle` deserialization (`allow_pickle=False` + SHA-256 `manifest.json`).
-- **Offline Evaluation & CI Harness**: `training/evaluate.py` benchmarks latency, remake preservation (`6/6`), spellcheck hit-rate (`7/7`), Golden Relevance (`9/9`), and Intra-List Diversity; GitHub Actions CI verifies deploy checks, `26` automated tests, and `collectstatic`.
+- **Offline Evaluation & CI Harness**: `training/evaluate.py` benchmarks latency, remake preservation (`6/6`), spellcheck hit-rate (`7/7`), Golden Relevance (`9/9`), and Intra-List Diversity; GitHub Actions CI verifies manifest checksums, deploy checks, `27` automated tests, and `collectstatic`.
 
 ---
 
@@ -145,7 +145,7 @@ CineMatch/
 │   ├── services/                 # Thread-safe EngineRegistry & RecommendationService
 │   ├── templates/recommender/    # base.html, index.html, result.html, detail.html, error.html
 │   ├── engine.py                 # Backward-compatible facade for CLI inference
-│   ├── tests.py                  # 26 automated unit, integration, API, and security tests
+│   ├── tests.py                  # 27 automated unit, integration, API, and security tests
 │   └── views.py                  # Shareable SSR routes & legacy API endpoints
 ├── static/                       # Optimized icons (<71 KB), CSS, and CSP-safe vanilla JS
 ├── training/                     # Pickle-Free ML Pipeline & Verification
@@ -279,7 +279,7 @@ CineMatch uses a specialized four-part storage design:
 - **Vectorized Bitmasks, Scoped RRF & Credibility Gating**: Replaces slow `pandas.iloc` loops with `uint32` genre/format bitmasks and two-tier scoring (`164.09 ms` P50 recommendations across `1.22M` titles; `9/9` Golden Relevance HitRate@10 with `0/90` low-vote leakage and `0/90` format mismatches).
 - **Zero-PyTorch Mood Projection**: Distills sparse word/char TF-IDF (`mood_tfidf_vocab.json`) into 384-d BGE space offline via CUDA Conjugate Gradient (`mood_proj.npz`), enabling neural-quality free-text mood search in pure NumPy.
 - **Disk-Backed Prefix + SymDelete Search**: SQLite B-Tree prefix (`0.50 ms` P50) and `int64` SymDelete spellcheck (`1.00 ms` P50, `7/7` suite hits) run with near-zero Python heap overhead.
-- **Static & Media Asset Optimization**: Shrunk `static/logo1.png` (`7.16 MB` -> `69 KB`), `assets/demo.gif` (`1.60 MB` -> `0.78 MB`), and documentation screenshots (`Header.png` `6.6 MB` -> `333 KB`, `Architecture.png` `6.8 MB` -> `146 KB`).
+- **Static & Media Asset Optimization**: Shrunk `static/logo1.png` (`7.16 MB` -> `69 KB`), `assets/demo.gif` (`1.60 MB` -> `0.90 MB`), and documentation screenshots (`Header.png` `6.6 MB` -> `482 KB`, `Architecture.png` `6.8 MB` -> `146 KB`).
 
 ---
 
@@ -295,7 +295,7 @@ This project is optimized for deployment on **Render**, **Railway**, or **Heroku
 
 ## 18. Testing
 
-CineMatch includes **26 automated tests** (`recommender/tests.py`), an offline evaluation & Golden Relevance harness (`training/evaluate.py`), and a GitHub Actions CI workflow (`.github/workflows/ci.yml`) covering:
+CineMatch includes **27 automated tests** (`recommender/tests.py`), an offline evaluation & Golden Relevance harness (`training/evaluate.py`), and a GitHub Actions CI workflow (`.github/workflows/ci.yml`) covering:
 - Unicode/Roman-numeral normalization, Damerau-Levenshtein & SymDelete spellcheck (`7/7` suite hits)
 - Remake preservation (`6/6`), IMDb director/cast & co-studio enrichment, Dual-Affinity multi-seed blending, format/credibility gating (`9/9` Golden Relevance HitRate@10), and mood search
 - CSP/HSTS/XSS/TarSlip security boundaries, DRF validation, `429` throttling, and `EngineRegistry` thread safety

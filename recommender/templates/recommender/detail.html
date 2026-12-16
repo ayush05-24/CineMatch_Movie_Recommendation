@@ -26,7 +26,7 @@
             </div>
 
             <div class="detail-hero__info">
-                <p class="eyebrow-tag">TMDB CATALOG #{{ movie.id }}</p>
+                <p class="eyebrow-tag">TMDB Catalog #{{ movie.id }}</p>
                 <h1 class="results-title">{{ movie.display_title }}</h1>
                 {% if movie.tagline %}
                 <p class="detail-tagline">&ldquo;{{ movie.tagline }}&rdquo;</p>
@@ -35,7 +35,7 @@
                 <div class="source-facts">
                     <div class="fact-chip">
                         <span class="fact-chip__label">Rating</span>
-                        <span class="fact-chip__val">&#9733; {{ movie.rating }} ({{ movie.votes }} votes)</span>
+                        <span class="fact-chip__val">&#9733; {{ movie.rating }} ({{ movie.votes }} Votes)</span>
                     </div>
                     <div class="fact-chip">
                         <span class="fact-chip__label">Release</span>
@@ -65,12 +65,12 @@
                     </div>
                 </div>
 
-                <div class="genre-tags">
+                <div class="match-reasons">
                     {% for g in movie.genres %}
                     <span class="genre-tag">{{ g }}</span>
                     {% endfor %}
                     {% for kw in movie.keywords|slice:":6" %}
-                    <span class="xai-pill">{{ kw }}</span>
+                    <span class="reason-tag">{{ kw|title }}</span>
                     {% endfor %}
                 </div>
 
@@ -87,7 +87,7 @@
                         data-movie-poster="{{ movie.poster_thumb|default:'' }}"
                         data-movie-year="{{ movie.release_date }}"
                         data-movie-rating="{{ movie.rating_num }}"
-                    >+ Add to My List</button>
+                    >+ List</button>
                     {% if movie.imdb_link %}
                     <a href="{{ movie.imdb_link }}" target="_blank" rel="noopener noreferrer" class="btn btn--ghost">IMDb</a>
                     {% endif %}
@@ -115,16 +115,27 @@
                         {% else %}
                         <div class="poster-fallback"><span>{{ item.title }}</span></div>
                         {% endif %}
-                        <span class="poster-badge poster-badge--match">{{ item.match_pct }}% Match</span>
-                        <span class="poster-badge poster-badge--rating">&#9733; {{ item.rating_num }}</span>
                     </div>
                 </a>
                 <div class="movie-card__body">
-                    <h3 class="movie-card__title">
-                        <a href="{% url 'recommender:movie_detail' item.id %}">{{ item.display_title }}</a>
-                    </h3>
-                    <p class="movie-card__meta">{{ item.release_date }} &middot; {{ item.genres|slice:":2"|join:", " }}</p>
-                    <p class="movie-card__synopsis">{{ item.description }}</p>
+                    <div class="movie-card__score-row">
+                        <span class="card-rank">#{{ item.rank }}</span>
+                        <span class="card-match">{{ item.match_pct }}% Match</span>
+                        <span class="card-rating star-inline">&#9733; {{ item.rating_num }}</span>
+                    </div>
+                    <h3 class="movie-card__title"><a href="{% url 'recommender:movie_detail' item.id %}">{{ item.display_title }}</a></h3>
+                    <p class="movie-card__meta">
+                        <span>{{ item.release_date }}</span>
+                        {% if item.runtime %}<span>&middot; {{ item.runtime }} min</span>{% endif %}
+                        <span>&middot; {{ item.language_label|default:item.language }}</span>
+                        {% if item.directors %}<span>&middot; Dir. {{ item.directors.0 }}</span>{% endif %}
+                    </p>
+                    <div class="synopsis-wrap" data-synopsis-wrap>
+                        <p class="movie-card__synopsis" data-synopsis-text>{{ item.overview|default:item.description }}</p>
+                        {% if item.overview|length > 150 %}
+                        <button type="button" class="synopsis-toggle" data-synopsis-toggle aria-expanded="false">Read More</button>
+                        {% endif %}
+                    </div>
                     <div class="movie-card__actions">
                         <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="btn btn--primary btn--sm">More Like This</a>
                         <button type="button" class="btn btn--ghost btn--sm" data-watchlist-toggle="{{ item.id }}">+ List</button>

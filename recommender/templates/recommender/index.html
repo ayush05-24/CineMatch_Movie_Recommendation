@@ -5,45 +5,63 @@
 
 {% block content %}
 <main class="page-main">
-    <!-- Cinematic Full-Bleed Backdrop Spotlight + Search Console -->
+    <!-- Cinematic Full-Bleed Rotating Spotlight + Centered Search Console -->
     <section class="hero-cinema" id="search-console">
         <div class="hero-cinema__media" aria-hidden="true">
             {% with first_spot=spotlights|first %}
-            {% if first_spot and first_spot.backdrop_url %}
-            <img src="{{ first_spot.backdrop_url }}" alt="" class="hero-cinema__backdrop" data-spotlight-img>
-            {% endif %}
+            <img
+                src="{% if first_spot and first_spot.backdrop_url %}{{ first_spot.backdrop_url }}{% endif %}"
+                alt=""
+                class="hero-cinema__backdrop is-visible"
+                data-spotlight-img-a
+            >
+            <img src="" alt="" class="hero-cinema__backdrop" data-spotlight-img-b>
             {% endwith %}
             <div class="hero-cinema__vignette"></div>
         </div>
 
-        <div class="hero-cinema__inner">
-            <div class="hero-cinema__intro">
+        <div class="hero-cinema__inner hero-cinema__inner--centered">
+            <div class="hero-cinema__intro hero-cinema__intro--centered">
                 {% with first_spot=spotlights|first %}
                 {% if first_spot %}
-                <p class="spotlight-meta" data-spotlight-meta>
-                    <span class="badge-live">CATALOG SPOTLIGHT</span>
-                    <span>{{ first_spot.display_title }}</span>
-                    <span>&bull;</span>
-                    <span>{{ first_spot.release_date }}</span>
-                    <span>&bull;</span>
-                    <span class="star-accent">&#9733; {{ first_spot.rating_num }}</span>
-                </p>
+                <div class="spotlight-bar" data-spotlight-bar>
+                    <span class="badge-live">Catalog Spotlight</span>
+                    <a
+                        href="{% url 'recommender:recommendations' %}?movie_id={{ first_spot.id }}"
+                        class="spotlight-bar__link"
+                        data-spotlight-link
+                    >
+                        <span data-spotlight-title>{{ first_spot.title|default:first_spot.display_title }}</span>
+                        <span class="spotlight-dot">&middot;</span>
+                        <span data-spotlight-year>{{ first_spot.release_date }}</span>
+                        <span class="spotlight-dot">&middot;</span>
+                        <span class="star-inline" data-spotlight-rating>&#9733; {{ first_spot.rating_num }}</span>
+                    </a>
+                    {% if spotlights|length > 1 %}
+                    <div class="spotlight-nav" aria-label="Spotlight controls">
+                        <button type="button" class="spotlight-nav__btn" data-spotlight-prev aria-label="Previous spotlight film">&#8249;</button>
+                        <button type="button" class="spotlight-nav__btn" data-spotlight-next aria-label="Next spotlight film">&#8250;</button>
+                    </div>
+                    {% endif %}
+                </div>
                 {% else %}
-                <p class="spotlight-meta">
-                    <span class="badge-live">CINEMA DISCOVERY</span>
-                    <span>Semantic &amp; Hybrid Film Search</span>
-                </p>
+                <div class="spotlight-bar">
+                    <span class="badge-live">Cinema Discovery</span>
+                    <span class="spotlight-bar__link">Semantic &amp; Hybrid Film Search</span>
+                </div>
                 {% endif %}
                 {% endwith %}
 
-                <h1 class="hero-cinema__title">Find your next film obsession.</h1>
-                <p class="hero-cinema__lead">
-                    Search across {{ total_movies_display|default:"1.2M+" }} films by title, blend multiple favorites together, or describe the exact mood you want tonight.
-                </p>
+                <h1 class="hero-cinema__title" data-hero-headline>Find Your Next Film Obsession</h1>
+
+                <blockquote class="hero-quote" data-hero-quote-wrap>
+                    <p class="hero-quote__text" data-hero-quote>&ldquo;Great movies stay with you long after the final credits fade.&rdquo;</p>
+                    <cite class="hero-quote__cite" data-hero-quote-cite>Explore {{ total_movies_display|default:"1.2M+" }} Indexed Titles</cite>
+                </blockquote>
             </div>
 
-            <div class="search-console" data-search-console data-model-status="{{ model_status|default:'loading' }}">
-                <div class="mode-tabs" role="tablist" aria-label="Discovery mode">
+            <div class="search-console search-console--centered" data-search-console data-model-status="{{ model_status|default:'loading' }}">
+                <div class="mode-tabs mode-tabs--centered" role="tablist" aria-label="Discovery mode">
                     <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode-tab="title">By Film</button>
                     <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode-tab="blend">Blend Films</button>
                     <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode-tab="mood">By Mood or Plot</button>
@@ -75,6 +93,7 @@
                                 data-endpoint="/api/v1/search/"
                             >
                             <button type="submit" class="btn btn--primary search-submit" data-search-button>Find Matches</button>
+                            <button type="button" class="btn btn--surface search-submit" data-surprise-me title="Pick an acclaimed film or mood for tonight">Surprise Me</button>
                         </div>
                         <div id="ac-listbox" class="ac-dropdown" role="listbox" data-suggestions></div>
                     </div>
@@ -90,7 +109,7 @@
                                 id="blend_search"
                                 type="text"
                                 class="search-input"
-                                placeholder="Search and click films to add to your blend..."
+                                placeholder="Search and select 2 to 5 films to blend together..."
                                 autocomplete="off"
                                 data-blend-input
                                 data-endpoint="/api/v1/search/"
@@ -115,12 +134,12 @@
                             >
                             <button type="submit" class="btn btn--primary search-submit">Explore Vibe</button>
                         </div>
-                        <div class="mood-prompts">
-                            <span class="mood-prompts__label">Try:</span>
-                            <button type="button" class="prompt-pill" data-mood-preset="mind-bending space exploration and time dilation">Space &amp; time dilation</button>
-                            <button type="button" class="prompt-pill" data-mood-preset="cozy animated fantasy adventure with magical spirits">Cozy magical animation</button>
-                            <button type="button" class="prompt-pill" data-mood-preset="gritty 90s neo-noir detective thriller in rain">90s neo-noir detective</button>
-                            <button type="button" class="prompt-pill" data-mood-preset="clever heist crew with twists and sharp dialogue">Clever heist twists</button>
+                        <div class="mood-prompts mood-prompts--centered">
+                            <span class="mood-prompts__label">Quick Vibes:</span>
+                            <button type="button" class="prompt-pill" data-mood-preset="mind-bending space exploration and time dilation">Space &amp; Time Dilation</button>
+                            <button type="button" class="prompt-pill" data-mood-preset="heartwarming magical anime studio ghibli adventure">Studio Ghibli Magic</button>
+                            <button type="button" class="prompt-pill" data-mood-preset="gritty 90s neo-noir detective thriller in rain">Rainy Neo-Noir</button>
+                            <button type="button" class="prompt-pill" data-mood-preset="clever heist crew with twists and sharp dialogue">Clever Heist Twists</button>
                         </div>
                     </div>
 
@@ -132,10 +151,11 @@
                         </button>
                         <div class="quick-stats">
                             {% if total_movies %}
-                            <span>{{ total_movies_display }} titles indexed</span>
+                            <span>{{ total_movies_display }} Films Indexed</span>
                             {% endif %}
+                            <span class="shortcut-hint" aria-hidden="true">Press / to Search</span>
                             <span class="warmup-status {% if model_status == 'ready' %}is-hidden{% endif %}" data-warmup-pill>
-                                Warming catalog (<span data-warmup-pct>0%</span>)
+                                Warming Catalog (<span data-warmup-pct>0%</span>)
                             </span>
                         </div>
                     </div>
@@ -160,7 +180,7 @@
                             </select>
                         </div>
                         <div class="filter-field">
-                            <label for="f_rating">Min Rating</label>
+                            <label for="f_rating">Minimum Rating</label>
                             <select id="f_rating" name="min_rating">
                                 <option value="">Any Rating</option>
                                 <option value="5.5">5.5+ / 10</option>
@@ -171,37 +191,43 @@
                         </div>
                         <div class="filter-field">
                             <label for="f_min_year">From Year</label>
-                            <input id="f_min_year" name="min_year" type="number" min="1888" max="2035" placeholder="e.g. 1990">
+                            <input id="f_min_year" name="min_year" type="number" min="1888" max="2035" placeholder="e.g., 1990">
                         </div>
                         <div class="filter-field">
                             <label for="f_max_year">To Year</label>
-                            <input id="f_max_year" name="max_year" type="number" min="1888" max="2035" placeholder="e.g. 2025">
+                            <input id="f_max_year" name="max_year" type="number" min="1888" max="2035" placeholder="e.g., 2025">
                         </div>
                         <div class="filter-field">
-                            <label for="f_runtime">Max Runtime</label>
+                            <label for="f_runtime">Maximum Runtime</label>
                             <select id="f_runtime" name="max_runtime">
                                 <option value="">Any Length</option>
-                                <option value="95">Under 95 min</option>
-                                <option value="125">Under 125 min</option>
-                                <option value="160">Under 160 min</option>
+                                <option value="95">Under 95 Minutes</option>
+                                <option value="125">Under 125 Minutes</option>
+                                <option value="160">Under 160 Minutes</option>
                             </select>
                         </div>
                         <div class="filter-field">
                             <label for="f_lang">Language</label>
                             <select id="f_lang" name="language">
                                 <option value="">All Languages</option>
-                                {% for lang in languages_vocab %}
-                                <option value="{{ lang }}">{{ lang|upper }}</option>
-                                {% endfor %}
+                                {% if languages_choices %}
+                                    {% for lang in languages_choices %}
+                                    <option value="{{ lang.code }}">{{ lang.label }}</option>
+                                    {% endfor %}
+                                {% else %}
+                                    {% for lang in languages_vocab %}
+                                    <option value="{{ lang }}">{{ lang|upper }}</option>
+                                    {% endfor %}
+                                {% endif %}
                             </select>
                         </div>
                         <div class="filter-field">
-                            <label for="f_count">Results</label>
+                            <label for="f_count">Initial Results</label>
                             <select id="f_count" name="count">
-                                <option value="12">12 films</option>
-                                <option value="15" selected>15 films</option>
-                                <option value="24">24 films</option>
-                                <option value="36">36 films</option>
+                                <option value="12">12 Films</option>
+                                <option value="15" selected>15 Films</option>
+                                <option value="24">24 Films</option>
+                                <option value="30">30 Films</option>
                             </select>
                         </div>
                     </div>
@@ -229,6 +255,22 @@
                     {% endif %}
                 </div>
                 {% endif %}
+            </div>
+
+            <!-- Instant Nightly Mood Shortcuts & Recent Explorations -->
+            <div class="tonight-strip">
+                <div class="recent-bar is-hidden" data-recent-bar>
+                    <span class="tonight-strip__label">Jump Back In:</span>
+                    <div class="recent-bar__chips" data-recent-chips></div>
+                </div>
+                <div class="curated-vibes">
+                    <span class="tonight-strip__label">Tonight&rsquo;s Vibes:</span>
+                    <a href="{% url 'recommender:recommendations' %}?genres=Science+Fiction&min_year=1990&max_year=1999&min_rating=6.8&mode=critics&mood=mind+bending+futuristic+sci+fi+classic" class="vibe-link">90s Sci-Fi Classics</a>
+                    <a href="{% url 'recommender:recommendations' %}?min_rating=6.8&mood=rainy+neon+neo+noir+detective+mystery&mode=critics" class="vibe-link">Rainy Night Noir</a>
+                    <a href="{% url 'recommender:recommendations' %}?genres=Animation&min_rating=7.0&mood=heartwarming+magical+anime+studio+ghibli+adventure" class="vibe-link">Cozy Animation</a>
+                    <a href="{% url 'recommender:recommendations' %}?genres=Thriller&max_runtime=95&min_rating=6.8&mode=critics&mood=tight+suspense+psychological+thriller" class="vibe-link">Tight 95m Thrillers</a>
+                    <a href="{% url 'recommender:recommendations' %}?min_rating=7.0&mood=philosophical+poetic+arthouse+masterpiece&mode=hidden_gems" class="vibe-link">Hidden Festival Gems</a>
+                </div>
             </div>
         </div>
     </section>
@@ -269,7 +311,6 @@
                             {% else %}
                             <div class="poster-fallback"><span>{{ item.title }}</span></div>
                             {% endif %}
-                            <span class="poster-badge poster-badge--rating">&#9733; {{ item.rating_num }}</span>
                         </div>
                     </a>
                     <div class="rail-card__meta">
@@ -277,12 +318,12 @@
                             <a href="{% url 'recommender:movie_detail' item.id %}">{{ item.display_title }}</a>
                         </h3>
                         <p class="rail-card__sub">
-                            <span>{{ item.release_date }}</span>
-                            {% if item.runtime %}<span>&middot; {{ item.runtime }}m</span>{% endif %}
-                            <span>&middot; {{ item.language }}</span>
+                            <span class="star-inline">&#9733; {{ item.rating_num }}</span>
+                            <span>&middot; {{ item.release_date }}</span>
+                            {% if item.runtime %}<span>&middot; {{ item.runtime }} min</span>{% endif %}
                         </p>
                         <div class="rail-card__actions">
-                            <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="micro-link">Similar</a>
+                            <a href="{% url 'recommender:recommendations' %}?movie_id={{ item.id }}" class="micro-link">Similar Films</a>
                             <button type="button" class="micro-btn" data-detail-open="{{ item.id }}">Details</button>
                             <button type="button" class="micro-btn" data-watchlist-toggle="{{ item.id }}">+ List</button>
                         </div>
@@ -295,4 +336,6 @@
         {% endfor %}
     </div>
 </main>
+
+{{ spotlights|json_script:"spotlight-pool" }}
 {% endblock %}

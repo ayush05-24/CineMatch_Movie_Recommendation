@@ -109,6 +109,7 @@ def parse_query_spec(params: dict) -> QuerySpec:
     dislike_ids = _parse_id_list(params.get("dislike_ids"), limit=100)
 
     count = _parse_int(params.get("count") or params.get("limit"), 1, 48) or 15
+    offset = _parse_int(params.get("offset"), 0, 30) or 0
     min_year = _parse_int(params.get("min_year"), 1880, 2035)
     max_year = _parse_int(params.get("max_year"), 1880, 2035)
     if min_year and max_year and min_year > max_year:
@@ -146,6 +147,7 @@ def parse_query_spec(params: dict) -> QuerySpec:
         blend_ids=blend_ids,
         mood_query=mood_query,
         count=count,
+        offset=offset,
         min_year=min_year,
         max_year=max_year,
         min_rating=min_rating,

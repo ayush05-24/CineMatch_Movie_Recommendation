@@ -5,6 +5,7 @@ Web views and backward-compatible API endpoints for CineMatch.
 from __future__ import annotations
 
 import logging
+import random
 from typing import Dict, Optional
 
 from django.conf import settings
@@ -13,6 +14,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_http_methods
 
 from recommender.domain.filters import parse_query_spec
+from recommender.domain.models import DISCOVERY_MODE_LABELS
 from recommender.services.recommender_svc import RecommendationService
 from recommender.services.registry import get_registry
 
@@ -37,11 +39,16 @@ def _home_context(bundle, extra: Optional[Dict[str, object]] = None) -> Dict[str
         "shelves": [],
         "genres_vocab": [],
         "languages_vocab": [],
+        "languages_choices": [],
     }
     if bundle is not None:
         svc = RecommendationService(bundle)
         home = svc.get_discovery_home()
-        ctx.update(home)
+        spotlights = list(home.get("spotlights", []))
+        if len(spotlights) > 1:
+            start = random.randrange(len(spotlights))
+            spotlights = spotlights[start:] + spotlights[:start]
+        ctx.update({**home, "spotlights": spotlights})
     if extra:
         ctx.update(extra)
     return ctx
@@ -99,22 +106,53 @@ def _render_recommendations(request, params: Dict[str, object], bundle):
         )
 
     home = svc.get_discovery_home()
+    seed_movies = result.get("seed_movies", [])
+    mood_q = result.get("mood_query", "")
+    query_kind = "mood" if mood_q else ("blend" if len(seed_movies) > 1 else "film")
+    query_ctx = {
+        "label": result["query_movie"],
+        "url": request.get_full_path(),
+        "kind": query_kind,
+        "movie_id": spec.movie_id,
+        "movie": spec.movie_title,
+        "mood": spec.mood_query,
+        "blend_ids": ",".join(str(x) for x in spec.blend_ids),
+        "mode": spec.discovery_mode,
+        "genres": ",".join(spec.genres),
+        "min_rating": spec.min_rating,
+        "min_year": spec.min_year,
+        "max_year": spec.max_year,
+        "max_runtime": spec.max_runtime,
+        "language": spec.language or "",
+        "exclude_same_company": spec.exclude_same_company,
+        "exclude_ids": ",".join(str(x) for x in spec.exclude_ids),
+        "dislike_ids": ",".join(str(x) for x in spec.dislike_ids),
+        "shown_count": int(result["total_recommendations"]),
+        "can_load_more": bool(result.get("has_more", False)),
+    }
     return render(
         request,
         "recommender/result.html",
         {
             "input_movie_name": result["query_movie"],
             "source_movie": result["query_details"],
-            "seed_movies": result.get("seed_movies", []),
-            "mood_query": result.get("mood_query", ""),
+            "seed_movies": seed_movies,
+            "mood_query": mood_q,
             "corrected_from": result.get("corrected_from"),
             "did_you_mean": result.get("did_you_mean"),
             "recommended_movies": result["recommendations"],
             "total_recommendations": result["total_recommendations"],
+            "can_load_more": bool(result.get("has_more", False)),
             "latency_ms": result.get("latency_ms", 0),
             "active_spec": spec,
+            "discovery_mode_label": result.get(
+                "discovery_mode_label",
+                DISCOVERY_MODE_LABELS.get(spec.discovery_mode, "Balanced"),
+            ),
             "genres_vocab": home.get("genres_vocab", []),
             "languages_vocab": home.get("languages_vocab", []),
+            "languages_choices": home.get("languages_choices", []),
+            "results_query_context": query_ctx,
         },
     )
 

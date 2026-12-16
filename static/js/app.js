@@ -1,10 +1,39 @@
-/* CineMatch v3 Frontend Controller (CSP-safe, zero innerHTML XSS sinks) */
+/* CineMatch v3.1 Frontend Controller (CSP-safe, zero innerHTML XSS sinks) */
 
 const STORAGE_KEYS = {
     watchlist: "cinematch_watchlist_v3",
     dislikes: "cinematch_dislikes_v3",
     excludeWatchlist: "cinematch_exclude_wl_v3",
+    recent: "cinematch_recent_v3",
 };
+
+const HERO_ROTATIONS = [
+    {
+        headline: "Find Your Next Film Obsession",
+        quote: "Great movies stay with you long after the final credits fade.",
+        cite: "Cinema Discovery Across Over a Million Titles",
+    },
+    {
+        headline: "Blend Favorites Into Something New",
+        quote: "Do not go gentle into that good night; rage, rage against the dying of the light.",
+        cite: "Interstellar (2014)",
+    },
+    {
+        headline: "Turn Tonight\u2019s Mood Into a Watchlist",
+        quote: "Once you\u2019ve met someone you never really forget them.",
+        cite: "Spirited Away (2001)",
+    },
+    {
+        headline: "Hidden Gems & Enduring Classics",
+        quote: "Here\u2019s looking at you, kid.",
+        cite: "Casablanca (1942)",
+    },
+    {
+        headline: "Search by Story, Director, or Feeling",
+        quote: "Carpe diem. Seize the day, boys. Make your lives extraordinary.",
+        cite: "Dead Poets Society (1989)",
+    },
+];
 
 function readJsonStore(key, fallback) {
     try {
@@ -20,6 +49,16 @@ function writeJsonStore(key, value) {
         window.localStorage.setItem(key, JSON.stringify(value));
     } catch {
         // Ignore storage quota errors
+    }
+}
+
+function readJsonScript(id) {
+    const el = document.getElementById(id);
+    if (!el || !el.textContent) return null;
+    try {
+        return JSON.parse(el.textContent);
+    } catch {
+        return null;
     }
 }
 
@@ -58,6 +97,20 @@ function buildTextEl(tag, className, text) {
     return el;
 }
 
+/* Non-intrusive toast feedback */
+function showToast(message) {
+    const region = document.querySelector("[data-toast-region]");
+    if (!region || !message) return;
+    while (region.children.length >= 3) {
+        region.removeChild(region.firstChild);
+    }
+    const toast = buildTextEl("div", "toast", message);
+    region.appendChild(toast);
+    window.setTimeout(() => {
+        toast.remove();
+    }, 2600);
+}
+
 /* Global safe image fallback listener (zero inline onerror needed) */
 function initPosterErrorFallback() {
     document.addEventListener(
@@ -79,14 +132,121 @@ function initPosterErrorFallback() {
             if (!parent.querySelector(".poster-fallback")) {
                 const fallback = document.createElement("div");
                 fallback.className = "poster-fallback";
-                const span = document.createElement("span");
-                span.textContent = titleText;
-                fallback.appendChild(span);
+                fallback.appendChild(buildTextEl("span", "", titleText));
                 parent.prepend(fallback);
             }
         },
         true
     );
+}
+
+/* Rotating Catalog Spotlight Backdrop & Curated Cinema Quotes */
+function initHeroSpotlightAndQuotes() {
+    const spots = readJsonScript("spotlight-pool");
+    const imgA = document.querySelector("[data-spotlight-img-a]");
+    const imgB = document.querySelector("[data-spotlight-img-b]");
+    const linkEl = document.querySelector("[data-spotlight-link]");
+    const titleEl = document.querySelector("[data-spotlight-title]");
+    const yearEl = document.querySelector("[data-spotlight-year]");
+    const ratingEl = document.querySelector("[data-spotlight-rating]");
+    const headlineEl = document.querySelector("[data-hero-headline]");
+    const quoteWrap = document.querySelector("[data-hero-quote-wrap]");
+    const quoteTextEl = document.querySelector("[data-hero-quote]");
+    const quoteCiteEl = document.querySelector("[data-hero-quote-cite]");
+    const heroSection = document.getElementById("search-console");
+
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let spotIndex = 0;
+    let quoteIndex = Math.floor(Math.random() * HERO_ROTATIONS.length);
+    let activeLayerA = true;
+    let paused = false;
+
+    const applySpotlight = (idx) => {
+        if (!Array.isArray(spots) || !spots.length) return;
+        spotIndex = (idx + spots.length) % spots.length;
+        const s = spots[spotIndex];
+        if (!s) return;
+
+        if (linkEl && s.id) {
+            linkEl.href = `/recommendations/?movie_id=${encodeURIComponent(s.id)}`;
+        }
+        if (titleEl) titleEl.textContent = s.title || s.display_title || "";
+        if (yearEl) yearEl.textContent = s.release_date || "";
+        if (ratingEl) ratingEl.textContent = s.rating_num ? `★ ${s.rating_num}` : "";
+
+        if (s.backdrop_url && imgA && imgB) {
+            const nextImg = activeLayerA ? imgB : imgA;
+            const curImg = activeLayerA ? imgA : imgB;
+            if (curImg.getAttribute("src") !== s.backdrop_url) {
+                const loader = new Image();
+                loader.onload = () => {
+                    nextImg.src = s.backdrop_url;
+                    nextImg.classList.add("is-visible");
+                    curImg.classList.remove("is-visible");
+                    activeLayerA = !activeLayerA;
+                };
+                loader.src = s.backdrop_url;
+            }
+        }
+        // Preload upcoming backdrop cleanly
+        const upcoming = spots[(spotIndex + 1) % spots.length];
+        if (upcoming && upcoming.backdrop_url) {
+            const preload = new Image();
+            preload.src = upcoming.backdrop_url;
+        }
+    };
+
+    const applyQuote = (idx, animate) => {
+        if (!quoteTextEl || !quoteCiteEl || !headlineEl) return;
+        quoteIndex = (idx + HERO_ROTATIONS.length) % HERO_ROTATIONS.length;
+        const item = HERO_ROTATIONS[quoteIndex];
+        if (!item) return;
+
+        const commit = () => {
+            headlineEl.textContent = item.headline;
+            quoteTextEl.textContent = `“${item.quote}”`;
+            quoteCiteEl.textContent = item.cite;
+            headlineEl.classList.remove("is-fading");
+            if (quoteWrap) quoteWrap.classList.remove("is-fading");
+        };
+
+        if (!animate || reduceMotion) {
+            commit();
+            return;
+        }
+        headlineEl.classList.add("is-fading");
+        if (quoteWrap) quoteWrap.classList.add("is-fading");
+        window.setTimeout(commit, 240);
+    };
+
+    // Start on a dynamic initial quote each load
+    applyQuote(quoteIndex, false);
+
+    document.querySelector("[data-spotlight-prev]")?.addEventListener("click", () => {
+        applySpotlight(spotIndex - 1);
+    });
+    document.querySelector("[data-spotlight-next]")?.addEventListener("click", () => {
+        applySpotlight(spotIndex + 1);
+    });
+
+    if (heroSection) {
+        heroSection.addEventListener("mouseenter", () => {
+            paused = true;
+        });
+        heroSection.addEventListener("mouseleave", () => {
+            paused = false;
+        });
+    }
+
+    if (!reduceMotion && ((Array.isArray(spots) && spots.length > 1) || HERO_ROTATIONS.length > 1)) {
+        window.setInterval(() => {
+            if (paused || document.hidden) return;
+            if (Array.isArray(spots) && spots.length > 1) {
+                applySpotlight(spotIndex + 1);
+            }
+            applyQuote(quoteIndex + 1, true);
+        }, 6800);
+    }
 }
 
 /* Mode tabs (By Film / Blend Films / By Mood or Plot) & Collapsible Filters */
@@ -158,6 +318,23 @@ function initSearchConsole() {
         });
     }
 
+    // Surprise Me button picks a curated spotlight or shelf film at random
+    const surpriseBtn = consoleRoot.querySelector("[data-surprise-me]");
+    if (surpriseBtn) {
+        surpriseBtn.addEventListener("click", () => {
+            const pool = new Set();
+            const spots = readJsonScript("spotlight-pool") || [];
+            spots.forEach((s) => s && s.id && pool.add(Number(s.id)));
+            document.querySelectorAll(".rail-card[data-movie-id]").forEach((el) => {
+                const id = Number(el.getAttribute("data-movie-id"));
+                if (id) pool.add(id);
+            });
+            const ids = pool.size ? Array.from(pool) : [27205, 157336, 496243, 129, 680, 155, 238, 120, 603, 550];
+            const picked = ids[Math.floor(Math.random() * ids.length)];
+            window.location.assign(`/recommendations/?movie_id=${encodeURIComponent(picked)}`);
+        });
+    }
+
     // Inject localStorage exclude_ids & dislike_ids before form submit
     const form = consoleRoot.querySelector("[data-search-form]");
     const excludeInput = consoleRoot.querySelector("[data-exclude-ids-input]");
@@ -173,6 +350,66 @@ function initSearchConsole() {
             }
         });
     }
+
+    // Keyboard shortcut `/` focuses active search box cleanly
+    document.addEventListener("keydown", (event) => {
+        if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+        const active = document.activeElement;
+        if (active && ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName)) return;
+        event.preventDefault();
+        const visibleInput = consoleRoot.querySelector(".console-pane.is-active input[type='text']");
+        if (visibleInput) {
+            visibleInput.focus();
+            visibleInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+    });
+}
+
+/* Recent Explorations History (`localStorage`) */
+function initRecentExplorations() {
+    const queryCtx = readJsonScript("results-query-context");
+    if (queryCtx && queryCtx.label && queryCtx.url && String(queryCtx.url).startsWith("/")) {
+        const list = readJsonStore(STORAGE_KEYS.recent, []);
+        const entry = {
+            label: String(queryCtx.label).slice(0, 48),
+            url: String(queryCtx.url),
+        };
+        const updated = [entry, ...list.filter((r) => r.label !== entry.label)].slice(0, 5);
+        writeJsonStore(STORAGE_KEYS.recent, updated);
+    }
+
+    const recentBar = document.querySelector("[data-recent-bar]");
+    const recentChips = document.querySelector("[data-recent-chips]");
+    if (!recentBar || !recentChips) return;
+
+    const renderRecent = () => {
+        const items = readJsonStore(STORAGE_KEYS.recent, []);
+        clearElement(recentChips);
+        if (!items.length) {
+            recentBar.classList.add("is-hidden");
+            return;
+        }
+        items.forEach((item) => {
+            if (!item || typeof item.url !== "string" || !item.url.startsWith("/")) return;
+            const link = document.createElement("a");
+            link.href = item.url;
+            link.className = "recent-chip";
+            link.textContent = item.label;
+            recentChips.appendChild(link);
+        });
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "recent-chip__clear";
+        clearBtn.textContent = "Clear";
+        clearBtn.addEventListener("click", () => {
+            writeJsonStore(STORAGE_KEYS.recent, []);
+            renderRecent();
+        });
+        recentChips.appendChild(clearBtn);
+        recentBar.classList.remove("is-hidden");
+    };
+
+    renderRecent();
 }
 
 /* Accessible Keyboard Combobox Autocomplete + "Did you mean?" */
@@ -352,7 +589,6 @@ function initTitleAndBlendAutocompletes() {
         });
     }
 
-    // Multi-Seed Blend Autocomplete
     const blendInput = document.querySelector("[data-blend-input]");
     const blendList = document.querySelector("[data-blend-suggestions]");
     const blendChips = document.querySelector("[data-blend-chips]");
@@ -431,7 +667,7 @@ function initWarmupPolling() {
                 return;
             }
             if (data.status === "error") {
-                pill.textContent = "Catalog unavailable";
+                pill.textContent = "Catalog Unavailable";
                 return;
             }
         } catch {
@@ -458,7 +694,174 @@ function initShelfRails() {
     });
 }
 
-/* Interactive Steering Chips & Share Link on Results Page */
+/* Inline Read More / Show Less toggles on Movie Card Synopses */
+function syncSynopsisToggleVisibility(scope) {
+    const root = scope || document;
+    window.requestAnimationFrame(() => {
+        root.querySelectorAll("[data-synopsis-wrap]").forEach((wrap) => {
+            const textEl = wrap.querySelector("[data-synopsis-text]");
+            const btn = wrap.querySelector("[data-synopsis-toggle]");
+            if (!textEl || !btn) return;
+            if (textEl.classList.contains("is-expanded")) return;
+            const clipped = textEl.scrollHeight > textEl.clientHeight + 2;
+            btn.classList.toggle("is-hidden", !clipped);
+        });
+    });
+}
+
+function initSynopsisToggles() {
+    syncSynopsisToggleVisibility(document);
+    document.addEventListener("click", (event) => {
+        const toggle = event.target instanceof Element ? event.target.closest("[data-synopsis-toggle]") : null;
+        if (!toggle) return;
+        const wrap = toggle.closest("[data-synopsis-wrap]");
+        const textEl = wrap ? wrap.querySelector("[data-synopsis-text]") : null;
+        if (!textEl) return;
+        const expanded = textEl.classList.toggle("is-expanded");
+        toggle.textContent = expanded ? "Show Less" : "Read More";
+        toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+    });
+}
+
+/* Build a CSP-safe Movie Card Node for "Show More" Pagination */
+function buildResultCardNode(movie) {
+    const article = document.createElement("article");
+    article.className = "movie-card";
+    article.setAttribute("data-movie-id", String(movie.id));
+    article.setAttribute("data-movie-title", movie.display_title || movie.title);
+    article.setAttribute("data-movie-poster", movie.poster_thumb || "");
+    article.setAttribute("data-movie-year", movie.release_date || "");
+    article.setAttribute("data-movie-rating", String(movie.rating_num || ""));
+
+    const posterLink = document.createElement("a");
+    posterLink.href = `/movies/${encodeURIComponent(movie.id)}/`;
+    posterLink.className = "movie-card__poster-wrap";
+    const frame = document.createElement("div");
+    frame.className = "poster-frame poster-frame--2x3";
+    if (movie.poster_url) {
+        const img = document.createElement("img");
+        img.src = movie.poster_url;
+        img.alt = movie.display_title || movie.title;
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.className = "poster-img";
+        frame.appendChild(img);
+    } else {
+        const fb = document.createElement("div");
+        fb.className = "poster-fallback";
+        fb.appendChild(buildTextEl("span", "", movie.title));
+        frame.appendChild(fb);
+    }
+    posterLink.appendChild(frame);
+    article.appendChild(posterLink);
+
+    const body = document.createElement("div");
+    body.className = "movie-card__body";
+
+    const scoreRow = document.createElement("div");
+    scoreRow.className = "movie-card__score-row";
+    scoreRow.appendChild(buildTextEl("span", "card-rank", `#${movie.rank}`));
+    scoreRow.appendChild(buildTextEl("span", "card-match", `${movie.match_pct}% Match`));
+    scoreRow.appendChild(buildTextEl("span", "card-rating star-inline", `★ ${movie.rating_num}`));
+    body.appendChild(scoreRow);
+
+    const head = document.createElement("div");
+    head.className = "movie-card__head";
+    const h2 = document.createElement("h2");
+    h2.className = "movie-card__title";
+    const titleAnchor = document.createElement("a");
+    titleAnchor.href = `/movies/${encodeURIComponent(movie.id)}/`;
+    titleAnchor.textContent = movie.display_title || movie.title;
+    h2.appendChild(titleAnchor);
+    head.appendChild(h2);
+
+    const metaParts = [movie.release_date];
+    if (movie.runtime) metaParts.push(`${movie.runtime} min`);
+    metaParts.push(movie.language_label || movie.language);
+    if (movie.votes) metaParts.push(`${movie.votes} Votes`);
+    if (Array.isArray(movie.directors) && movie.directors.length) {
+        metaParts.push(`Dir. ${movie.directors[0]}`);
+    }
+    head.appendChild(buildTextEl("p", "movie-card__meta", metaParts.filter(Boolean).join(" · ")));
+    body.appendChild(head);
+
+    if (Array.isArray(movie.match_reasons) && movie.match_reasons.length) {
+        const reasonsDiv = document.createElement("div");
+        reasonsDiv.className = "match-reasons";
+        movie.match_reasons.forEach((r) => reasonsDiv.appendChild(buildTextEl("span", "reason-tag", r)));
+        body.appendChild(reasonsDiv);
+    }
+
+    if (Array.isArray(movie.genres) && movie.genres.length) {
+        body.appendChild(buildTextEl("p", "genre-line", movie.genres.slice(0, 3).join(" · ")));
+    }
+
+    const fullOverview = movie.overview || movie.description || "";
+    const synWrap = document.createElement("div");
+    synWrap.className = "synopsis-wrap";
+    synWrap.setAttribute("data-synopsis-wrap", "");
+    const synP = buildTextEl("p", "movie-card__synopsis", fullOverview);
+    synP.setAttribute("data-synopsis-text", "");
+    synWrap.appendChild(synP);
+    if (fullOverview.length > 150) {
+        const toggle = buildTextEl("button", "synopsis-toggle", "Read More");
+        toggle.type = "button";
+        toggle.setAttribute("data-synopsis-toggle", "");
+        toggle.setAttribute("aria-expanded", "false");
+        synWrap.appendChild(toggle);
+    }
+    body.appendChild(synWrap);
+
+    const actions = document.createElement("div");
+    actions.className = "movie-card__actions";
+    const moreLike = document.createElement("a");
+    moreLike.href = `/recommendations/?movie_id=${encodeURIComponent(movie.id)}`;
+    moreLike.className = "btn btn--primary btn--sm";
+    moreLike.textContent = "More Like This";
+    actions.appendChild(moreLike);
+
+    const detailBtn = buildTextEl("button", "btn btn--surface btn--sm", "Details");
+    detailBtn.type = "button";
+    detailBtn.setAttribute("data-detail-open", String(movie.id));
+    actions.appendChild(detailBtn);
+
+    const listBtn = buildTextEl("button", "btn btn--ghost btn--sm", "+ List");
+    listBtn.type = "button";
+    listBtn.setAttribute("data-watchlist-toggle", String(movie.id));
+    actions.appendChild(listBtn);
+
+    const hideBtn = buildTextEl("button", "btn btn--ghost btn--sm", "Hide");
+    hideBtn.type = "button";
+    hideBtn.setAttribute("data-dislike-movie", String(movie.id));
+    hideBtn.title = "Hide and steer away from similar films";
+    actions.appendChild(hideBtn);
+    body.appendChild(actions);
+
+    const ext = document.createElement("div");
+    ext.className = "movie-card__ext";
+    if (movie.google_search) {
+        const gLink = document.createElement("a");
+        gLink.href = movie.google_search;
+        gLink.target = "_blank";
+        gLink.rel = "noopener noreferrer";
+        gLink.textContent = "Google";
+        ext.appendChild(gLink);
+    }
+    if (movie.imdb_link) {
+        const iLink = document.createElement("a");
+        iLink.href = movie.imdb_link;
+        iLink.target = "_blank";
+        iLink.rel = "noopener noreferrer";
+        iLink.textContent = "IMDb";
+        ext.appendChild(iLink);
+    }
+    body.appendChild(ext);
+
+    article.appendChild(body);
+    return article;
+}
+
+/* Interactive Steering Chips, Load More (up to 30), Share Link & Dislikes */
 function initResultsControls() {
     document.querySelectorAll("[data-steer-param]").forEach((chip) => {
         chip.addEventListener("click", () => {
@@ -492,53 +895,150 @@ function initResultsControls() {
             try {
                 await navigator.clipboard.writeText(window.location.href);
                 copyBtn.textContent = "Link Copied";
+                showToast("Shareable recommendation link copied");
                 window.setTimeout(() => {
                     copyBtn.textContent = "Copy Share Link";
                 }, 1800);
             } catch {
-                copyBtn.textContent = "Copy from URL bar";
+                copyBtn.textContent = "Copy From URL Bar";
             }
         });
     }
 
-    // Dislike / "Hide" button updates localStorage & hides card immediately
-    document.querySelectorAll("[data-dislike-movie]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const movieId = Number(btn.getAttribute("data-dislike-movie"));
-            if (!movieId) return;
-            const current = getDislikes();
-            if (!current.includes(movieId)) {
-                current.push(movieId);
-                writeJsonStore(STORAGE_KEYS.dislikes, current.slice(-100));
+    const updateShownCount = () => {
+        const grid = document.querySelector("[data-results-grid]");
+        const counter = document.querySelector("[data-shown-count]");
+        if (grid && counter) {
+            counter.textContent = String(grid.querySelectorAll(".movie-card").length);
+        }
+    };
+
+    // Delegated Dislike / "Hide" handler works on both initial and "Show More" cards
+    document.addEventListener("click", (event) => {
+        const btn = event.target instanceof Element ? event.target.closest("[data-dislike-movie]") : null;
+        if (!btn) return;
+        const movieId = Number(btn.getAttribute("data-dislike-movie"));
+        if (!movieId) return;
+        const current = getDislikes();
+        if (!current.includes(movieId)) {
+            current.push(movieId);
+            writeJsonStore(STORAGE_KEYS.dislikes, current.slice(-100));
+        }
+        const card = btn.closest(".movie-card");
+        const title = card ? card.getAttribute("data-movie-title") : "";
+        if (card) {
+            card.remove();
+            updateShownCount();
+        }
+        showToast(title ? `Hidden ${title} from future picks` : "Film hidden");
+    });
+
+    // "Show More Similar Films (Up to 30)" Pagination
+    const loadMoreBtn = document.querySelector("[data-load-more]");
+    const paginationWrap = document.querySelector("[data-pagination-wrap]");
+    const grid = document.querySelector("[data-results-grid]");
+    const queryCtx = readJsonScript("results-query-context");
+    if (loadMoreBtn && grid && queryCtx) {
+        loadMoreBtn.addEventListener("click", async () => {
+            const existingCards = grid.querySelectorAll(".movie-card");
+            const existingIds = new Set(
+                Array.from(existingCards).map((el) => Number(el.getAttribute("data-movie-id")))
+            );
+            const currentCount = existingCards.length;
+            const remaining = Math.min(15, Math.max(0, 30 - currentCount));
+            if (!remaining) {
+                paginationWrap?.remove();
+                return;
             }
-            const card = btn.closest(".movie-card");
-            if (card) {
-                card.remove();
+
+            loadMoreBtn.disabled = true;
+            loadMoreBtn.textContent = "Loading More Films...";
+
+            const params = new URLSearchParams();
+            if (queryCtx.movie_id) params.set("movie_id", String(queryCtx.movie_id));
+            else if (queryCtx.movie) params.set("movie", String(queryCtx.movie));
+            if (queryCtx.mood) params.set("mood", String(queryCtx.mood));
+            if (queryCtx.blend_ids) params.set("blend_ids", String(queryCtx.blend_ids));
+            if (queryCtx.mode) params.set("mode", String(queryCtx.mode));
+            if (queryCtx.genres) params.set("genres", String(queryCtx.genres));
+            if (queryCtx.min_rating !== null && queryCtx.min_rating !== undefined) {
+                params.set("min_rating", String(queryCtx.min_rating));
+            }
+            if (queryCtx.min_year) params.set("min_year", String(queryCtx.min_year));
+            if (queryCtx.max_year) params.set("max_year", String(queryCtx.max_year));
+            if (queryCtx.max_runtime) params.set("max_runtime", String(queryCtx.max_runtime));
+            if (queryCtx.language) params.set("language", String(queryCtx.language));
+            if (queryCtx.exclude_same_company) params.set("exclude_same_company", "true");
+            if (queryCtx.exclude_ids) params.set("exclude_ids", String(queryCtx.exclude_ids));
+            const combinedDislikes = Array.from(
+                new Set([
+                    ...(queryCtx.dislike_ids ? String(queryCtx.dislike_ids).split(",").map(Number).filter(Boolean) : []),
+                    ...getDislikes(),
+                ])
+            );
+            if (combinedDislikes.length) params.set("dislike_ids", combinedDislikes.join(","));
+            params.set("offset", String(currentCount));
+            params.set("count", String(remaining));
+
+            try {
+                const resp = await fetch(`/api/v1/recommendations/?${params.toString()}`);
+                if (!resp.ok) {
+                    throw new Error("Load failed");
+                }
+                const data = await resp.json();
+                const recs = Array.isArray(data.recommendations) ? data.recommendations : [];
+                let added = 0;
+                recs.forEach((movie) => {
+                    if (!movie || !movie.id || existingIds.has(Number(movie.id))) return;
+                    if (grid.querySelectorAll(".movie-card").length >= 30) return;
+                    existingIds.add(Number(movie.id));
+                    grid.appendChild(buildResultCardNode(movie));
+                    added += 1;
+                });
+
+                updateShownCount();
+                syncWatchlistButtons();
+                syncSynopsisToggleVisibility(grid);
+
+                const totalNow = grid.querySelectorAll(".movie-card").length;
+                if (totalNow >= 30 || !data.has_more || added === 0) {
+                    paginationWrap?.remove();
+                } else {
+                    loadMoreBtn.disabled = false;
+                    loadMoreBtn.textContent = `Show More Recommendations (Showing ${totalNow} of 30)`;
+                }
+                if (added > 0) {
+                    showToast(`Loaded ${added} more films`);
+                }
+            } catch {
+                loadMoreBtn.disabled = false;
+                loadMoreBtn.textContent = "Retry Loading More Films";
+                showToast("Could not load additional recommendations");
             }
         });
+    }
+}
+
+function syncWatchlistButtons() {
+    const wl = getWatchlist();
+    const wlIds = new Set(wl.map((m) => Number(m.id)));
+    const countBadge = document.querySelector("[data-watchlist-count]");
+    if (countBadge) {
+        countBadge.textContent = String(wl.length);
+    }
+    document.querySelectorAll("[data-watchlist-toggle]").forEach((btn) => {
+        const id = Number(btn.getAttribute("data-watchlist-toggle"));
+        const saved = wlIds.has(id);
+        btn.textContent = saved ? "✓ Saved" : "+ List";
+        btn.classList.toggle("btn--active-list", saved);
     });
 }
 
 /* Watchlist Drawer & Session Taste Shelf */
 function initWatchlistAndSessionTaste() {
     const drawer = document.querySelector("[data-watchlist-drawer]");
-    const countBadge = document.querySelector("[data-watchlist-count]");
     const listWrap = document.querySelector("[data-watchlist-items]");
     const excludeCheckbox = document.querySelector("[data-exclude-watchlist]");
-
-    const syncButtons = () => {
-        const wl = getWatchlist();
-        const wlIds = new Set(wl.map((m) => Number(m.id)));
-        if (countBadge) {
-            countBadge.textContent = String(wl.length);
-        }
-        document.querySelectorAll("[data-watchlist-toggle]").forEach((btn) => {
-            const id = Number(btn.getAttribute("data-watchlist-toggle"));
-            const saved = wlIds.has(id);
-            btn.textContent = saved ? "✓ Saved" : "+ List";
-            btn.classList.toggle("btn--active-list", saved);
-        });
-    };
 
     const renderDrawer = () => {
         if (!listWrap) return;
@@ -583,8 +1083,9 @@ function initWatchlistAndSessionTaste() {
             rmBtn.addEventListener("click", () => {
                 const updated = getWatchlist().filter((m) => Number(m.id) !== Number(movie.id));
                 writeJsonStore(STORAGE_KEYS.watchlist, updated);
-                syncButtons();
+                syncWatchlistButtons();
                 renderDrawer();
+                showToast(`Removed ${movie.title} from My List`);
             });
             row.appendChild(rmBtn);
             listWrap.appendChild(row);
@@ -630,12 +1131,14 @@ function initWatchlistAndSessionTaste() {
         a.download = "cinematch-watchlist.json";
         a.click();
         URL.revokeObjectURL(url);
+        showToast("Watchlist exported as JSON");
     });
 
     document.querySelector("[data-watchlist-clear]")?.addEventListener("click", () => {
         writeJsonStore(STORAGE_KEYS.watchlist, []);
-        syncButtons();
+        syncWatchlistButtons();
         renderDrawer();
+        showToast("Watchlist cleared");
     });
 
     // Global delegated toggle for "+ List" buttons
@@ -646,6 +1149,7 @@ function initWatchlistAndSessionTaste() {
         const id = Number(btn.getAttribute("data-watchlist-toggle") || container.getAttribute("data-movie-id"));
         if (!id) return;
 
+        const title = container.getAttribute("data-movie-title") || `Film #${id}`;
         const wl = getWatchlist();
         const exists = wl.some((m) => Number(m.id) === id);
         const updated = exists
@@ -653,7 +1157,7 @@ function initWatchlistAndSessionTaste() {
             : [
                 {
                     id,
-                    title: container.getAttribute("data-movie-title") || `Film #${id}`,
+                    title,
                     poster: container.getAttribute("data-movie-poster") || "",
                     year: container.getAttribute("data-movie-year") || "",
                     rating: container.getAttribute("data-movie-rating") || "",
@@ -661,11 +1165,12 @@ function initWatchlistAndSessionTaste() {
                 ...wl,
             ];
         writeJsonStore(STORAGE_KEYS.watchlist, updated);
-        syncButtons();
+        syncWatchlistButtons();
         renderDrawer();
+        showToast(exists ? `Removed ${title} from My List` : `Saved ${title} to My List`);
     });
 
-    syncButtons();
+    syncWatchlistButtons();
     loadSessionTasteShelf();
 }
 
@@ -721,8 +1226,6 @@ async function loadSessionTasteShelf() {
                 fb.appendChild(buildTextEl("span", "", item.title));
                 frame.appendChild(fb);
             }
-            frame.appendChild(buildTextEl("span", "poster-badge poster-badge--match", `${item.match_pct}% Match`));
-            frame.appendChild(buildTextEl("span", "poster-badge poster-badge--rating", `★ ${item.rating_num}`));
             link.appendChild(frame);
             card.appendChild(link);
 
@@ -735,7 +1238,26 @@ async function loadSessionTasteShelf() {
             titleLink.textContent = item.display_title;
             h3.appendChild(titleLink);
             meta.appendChild(h3);
-            meta.appendChild(buildTextEl("p", "rail-card__sub", `${item.release_date} · ${item.language}`));
+
+            const sub = document.createElement("p");
+            sub.className = "rail-card__sub";
+            sub.appendChild(buildTextEl("span", "star-inline", `★ ${item.rating_num}`));
+            sub.appendChild(document.createTextNode(` · ${item.release_date} · ${item.match_pct}% Match`));
+            meta.appendChild(sub);
+
+            const actRow = document.createElement("div");
+            actRow.className = "rail-card__actions";
+            const simA = document.createElement("a");
+            simA.href = `/recommendations/?movie_id=${encodeURIComponent(item.id)}`;
+            simA.className = "micro-link";
+            simA.textContent = "Similar Films";
+            actRow.appendChild(simA);
+            const detBtn = buildTextEl("button", "micro-btn", "Details");
+            detBtn.type = "button";
+            detBtn.setAttribute("data-detail-open", String(item.id));
+            actRow.appendChild(detBtn);
+            meta.appendChild(actRow);
+
             card.appendChild(meta);
             rail.appendChild(card);
         });
@@ -770,7 +1292,7 @@ function initDetailModal() {
         if (!tmdbId) return;
 
         clearElement(body);
-        body.appendChild(buildTextEl("p", "results-sub", "Loading film details..."));
+        body.appendChild(buildTextEl("p", "results-sub", "Loading Film Details..."));
         modal.classList.add("is-open");
         modal.setAttribute("aria-hidden", "false");
 
@@ -862,10 +1384,13 @@ function initDetailModal() {
 
 document.addEventListener("DOMContentLoaded", () => {
     initPosterErrorFallback();
+    initHeroSpotlightAndQuotes();
     initSearchConsole();
+    initRecentExplorations();
     initTitleAndBlendAutocompletes();
     initWarmupPolling();
     initShelfRails();
+    initSynopsisToggles();
     initResultsControls();
     initWatchlistAndSessionTaste();
     initDetailModal();

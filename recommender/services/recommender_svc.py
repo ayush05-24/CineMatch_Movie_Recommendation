@@ -5,6 +5,7 @@ mood queries, and discovery shelves with caching.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import time
@@ -13,7 +14,12 @@ from typing import Dict, List, Optional, Tuple
 from django.conf import settings as django_settings
 from django.core.cache import cache
 
-from recommender.domain.models import QuerySpec, SearchHit
+from recommender.domain.models import (
+    DISCOVERY_MODE_LABELS,
+    QuerySpec,
+    SearchHit,
+    format_language_label,
+)
 from recommender.services.registry import EngineBundle
 from training.text_norm import normalize_text
 
@@ -105,10 +111,14 @@ class RecommendationService:
             return cached
 
         shelves_data = self.search_repo.fetch_discovery_shelves()
+        lang_codes = self.store.languages_vocab[:40]
         payload = {
             **shelves_data,
             "genres_vocab": self.store.genres_vocab,
-            "languages_vocab": self.store.languages_vocab[:40],
+            "languages_vocab": lang_codes,
+            "languages_choices": [
+                {"code": code, "label": format_language_label(code)} for code in lang_codes
+            ],
             "total_movies": self.store.n_movies,
         }
         _safe_cache_set(key, payload, timeout=3600)
@@ -127,13 +137,49 @@ class RecommendationService:
             "similar": rec.get("recommendations", []),
         }
 
+    @staticmethod
+    def _slice_paginated(
+        base_payload: Dict[str, object],
+        raw_offset: int,
+        req_count: int,
+        fetch_count: int,
+        cached: bool = False,
+    ) -> Dict[str, object]:
+        full_recs = list(base_payload.get("recommendations", []))
+        sliced = full_recs[raw_offset : raw_offset + req_count]
+        has_pool_more = bool(base_payload.get("_has_pool_more", False))
+        can_load_more = (raw_offset + len(sliced)) < 30 and (
+            len(full_recs) > (raw_offset + len(sliced))
+            or (len(full_recs) >= fetch_count and has_pool_more)
+        )
+        out = {k: v for k, v in base_payload.items() if not str(k).startswith("_")}
+        out.update(
+            {
+                "recommendations": sliced,
+                "total_recommendations": len(sliced),
+                "has_more": can_load_more,
+                "offset": raw_offset,
+            }
+        )
+        if cached:
+            out["cached"] = True
+        return out
+
     def recommend(self, spec: QuerySpec) -> Dict[str, object]:
         """Execute single-seed, multi-seed blend, or free-text mood recommendations."""
         t0 = time.perf_counter()
-        key = self._cache_key("rec", spec.__dict__)
-        cached = _safe_cache_get(key)
+        raw_offset = max(0, int(getattr(spec, "offset", 0) or 0))
+        req_count = max(1, min(48, int(spec.count or 15)))
+        fetch_count = min(48, raw_offset + req_count)
+        # Stabilize shortlist/MMR order across initial 15 and "Show More (up to 30)" pages
+        if raw_offset > 0 or (12 <= req_count <= 30):
+            fetch_count = max(30, fetch_count)
+        fetch_spec = dataclasses.replace(spec, count=fetch_count, offset=0)
+
+        cache_key = self._cache_key("rec", fetch_spec.__dict__)
+        cached = _safe_cache_get(cache_key)
         if cached is not None:
-            return {**cached, "cached": True}
+            return self._slice_paginated(cached, raw_offset, req_count, fetch_count, cached=True)
 
         corrected_from: Optional[str] = None
         did_you_mean_banner: Optional[Dict[str, object]] = None
@@ -271,7 +317,7 @@ class RecommendationService:
 
         pool_idx, pool_sims, rrf_norm = self.scorer.retrieve_candidates(
             query_vec=query_vec,
-            spec=spec,
+            spec=fetch_spec,
             excluded_indices=exclude_indices,
             source_company_id=source_company_id,
             source_company_ids=source_company_ids,
@@ -284,7 +330,7 @@ class RecommendationService:
             pool_idx=pool_idx,
             pool_sims=pool_sims,
             rrf_norm=rrf_norm,
-            spec=spec,
+            spec=fetch_spec,
             source_year=source_year,
             source_company_id=source_company_id,
             source_company_ids=source_company_ids,
@@ -296,7 +342,7 @@ class RecommendationService:
         )
 
         details_map = self.search_repo.fetch_rows_by_indices(chosen_indices)
-        recommendations: List[Dict[str, object]] = []
+        all_recommendations: List[Dict[str, object]] = []
         for rank, (m_idx, sim) in enumerate(zip(chosen_indices, chosen_sims), start=1):
             item = details_map.get(m_idx)
             if not item:
@@ -304,7 +350,7 @@ class RecommendationService:
             explanation = self.reranker.build_explanation(
                 item, similarity=sim, source_movies=source_rows, mood_query=spec.mood_query
             )
-            recommendations.append(
+            all_recommendations.append(
                 {
                     **item,
                     "rank": rank,
@@ -319,28 +365,65 @@ class RecommendationService:
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         if source_rows:
             query_label = " + ".join(str(r["display_title"]) for r in source_rows)
-            query_details = source_rows[0]
+            if len(source_rows) == 1:
+                query_details = source_rows[0]
+            else:
+                blend_dirs = []
+                seen_dirs = set()
+                for r in source_rows:
+                    for d in r.get("directors", []):
+                        if d not in seen_dirs:
+                            seen_dirs.add(d)
+                            blend_dirs.append(d)
+                blend_cos = []
+                seen_cos = set()
+                for r in source_rows:
+                    for co in r.get("companies", []):
+                        if co not in seen_cos:
+                            seen_cos.add(co)
+                            blend_cos.append(co)
+                blend_genres = []
+                seen_g = set()
+                for r in source_rows:
+                    for g in r.get("genres", []):
+                        if g not in seen_g:
+                            seen_g.add(g)
+                            blend_genres.append(g)
+                query_details = {
+                    **source_rows[0],
+                    "display_title": query_label,
+                    "directors": blend_dirs[:3],
+                    "companies": blend_cos[:3],
+                    "genres": blend_genres[:4],
+                    "overview": " · ".join(
+                        f"{r['display_title']}: {r.get('description') or r.get('overview', '')}"
+                        for r in source_rows[:3]
+                    ),
+                }
         else:
             query_label = spec.mood_query
             query_details = {
                 "title": spec.mood_query,
                 "display_title": f'Mood: "{spec.mood_query}"',
-                "production": "Free-text semantic search",
+                "production": "Mood & Plot Discovery",
                 "genres": spec.genres or ["All Genres"],
-                "rating": f">= {spec.min_rating:.1f}/10" if spec.min_rating else "Any",
-                "release_date": "Custom Query",
+                "rating": f"{spec.min_rating:.1f}+/10" if spec.min_rating else "Any Rating",
+                "release_date": "All Eras",
+                "overview": f'Curated semantic matches exploring "{spec.mood_query}" across {self.store.n_movies:,} catalog titles.',
             }
 
-        result = {
+        has_pool_more = len(pool_idx) > len(chosen_indices)
+        base_payload = {
             "query_movie": query_label,
             "query_details": query_details,
             "seed_movies": source_rows,
             "mood_query": spec.mood_query,
             "corrected_from": corrected_from,
             "did_you_mean": did_you_mean_banner,
-            "total_recommendations": len(recommendations),
-            "recommendations": recommendations,
+            "discovery_mode_label": DISCOVERY_MODE_LABELS.get(spec.discovery_mode, "Balanced"),
+            "recommendations": all_recommendations,
             "latency_ms": elapsed_ms,
+            "_has_pool_more": has_pool_more,
         }
-        _safe_cache_set(key, result, timeout=3600)
-        return result
+        _safe_cache_set(cache_key, base_payload, timeout=3600)
+        return self._slice_paginated(base_payload, raw_offset, req_count, fetch_count, cached=False)

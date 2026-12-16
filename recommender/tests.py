@@ -354,3 +354,33 @@ class WebAndAPIEndpointTests(TestCase):
         self.assertEqual(len(res["recommendations"]), 5)
         for rec in res["recommendations"]:
             self.assertNotIn("Documentary", rec["genres"])
+
+    def test_pagination_offset_and_ui_overhaul_contracts(self):
+        page1 = self.client.get("/api/v1/recommendations/?movie_id=27205&count=15&offset=0").json()
+        page2 = self.client.get("/api/v1/recommendations/?movie_id=27205&count=15&offset=15").json()
+        self.assertEqual(len(page1["recommendations"]), 15)
+        self.assertEqual(len(page2["recommendations"]), 15)
+        self.assertTrue(page1["has_more"])
+        self.assertFalse(page2["has_more"])
+        ids1 = {m["id"] for m in page1["recommendations"]}
+        ids2 = {m["id"] for m in page2["recommendations"]}
+        self.assertTrue(ids1.isdisjoint(ids2))
+        self.assertEqual([m["rank"] for m in page2["recommendations"][:3]], [16, 17, 18])
+
+        html_resp = self.client.get("/recommendations/?movie_id=27205&mode=hidden_gems")
+        self.assertEqual(html_resp.status_code, 200)
+        self.assertContains(html_resp, "Hidden Gems")
+        self.assertNotContains(html_resp, "Hidden_Gems")
+        self.assertNotContains(html_resp, "computed in")
+        self.assertNotContains(html_resp, "poster-badge")
+        self.assertNotContains(html_resp, "xai-pill")
+        self.assertContains(html_resp, "source-hero__overview")
+        self.assertContains(html_resp, "Show More Recommendations")
+        self.assertContains(html_resp, "results-query-context")
+
+        home_resp = self.client.get("/")
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, "spotlight-pool")
+        self.assertContains(home_resp, "Surprise Me")
+        self.assertNotContains(home_resp, "JetBrains Mono")
+        self.assertNotContains(home_resp, "poster-badge")

@@ -16,6 +16,7 @@ class RecommendationQuerySerializer(serializers.Serializer):
     blend_ids = serializers.CharField(required=False, allow_blank=True, max_length=200)
     mood = serializers.CharField(required=False, allow_blank=True, max_length=320)
     count = serializers.IntegerField(required=False, min_value=1, max_value=48, default=15)
+    offset = serializers.IntegerField(required=False, min_value=0, max_value=30, default=0)
     min_year = serializers.IntegerField(required=False, min_value=1880, max_value=2035)
     max_year = serializers.IntegerField(required=False, min_value=1880, max_value=2035)
     min_rating = serializers.FloatField(required=False, min_value=0.0, max_value=10.0)

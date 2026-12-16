@@ -10,6 +10,55 @@ from typing import Dict, List, Optional
 
 VALID_DISCOVERY_MODES = ("balanced", "hidden_gems", "critics", "pure_similarity")
 
+DISCOVERY_MODE_LABELS = {
+    "balanced": "Balanced",
+    "hidden_gems": "Hidden Gems",
+    "critics": "Critically Acclaimed",
+    "pure_similarity": "Pure Semantic Match",
+}
+
+LANGUAGE_NAMES = {
+    "en": "English",
+    "ja": "Japanese",
+    "fr": "French",
+    "ko": "Korean",
+    "es": "Spanish",
+    "de": "German",
+    "it": "Italian",
+    "zh": "Chinese",
+    "cn": "Cantonese",
+    "hi": "Hindi",
+    "pt": "Portuguese",
+    "ru": "Russian",
+    "sv": "Swedish",
+    "da": "Danish",
+    "no": "Norwegian",
+    "fi": "Finnish",
+    "nl": "Dutch",
+    "pl": "Polish",
+    "tr": "Turkish",
+    "ar": "Arabic",
+    "th": "Thai",
+    "id": "Indonesian",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "ml": "Malayalam",
+    "fa": "Persian",
+    "he": "Hebrew",
+    "cs": "Czech",
+    "el": "Greek",
+    "hu": "Hungarian",
+    "ro": "Romanian",
+}
+
+
+def format_language_label(code: object) -> str:
+    """Return human-readable language name with clean uppercase fallback."""
+    clean = str(code or "").strip().lower()
+    if not clean:
+        return "Not Specified"
+    return LANGUAGE_NAMES.get(clean, clean.upper())
+
 
 @dataclass(frozen=True)
 class QuerySpec:
@@ -20,6 +69,7 @@ class QuerySpec:
     blend_ids: List[int] = field(default_factory=list)
     mood_query: str = ""
     count: int = 15
+    offset: int = 0
     min_year: Optional[int] = None
     max_year: Optional[int] = None
     min_rating: Optional[float] = None

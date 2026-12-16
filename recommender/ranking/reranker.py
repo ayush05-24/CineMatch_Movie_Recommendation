@@ -178,7 +178,7 @@ class MultiStageReranker:
         popular_seed = source_votes is None or source_votes >= 250
         n_over_50 = int(np.count_nonzero(votes >= 50))
         if mode in ("balanced", "critics"):
-            if popular_seed and n_over_50 >= spec.count:
+            if popular_seed and n_over_50 >= min(spec.count, 15):
                 rel = np.where(votes < 50, rel - 0.26, rel)
                 rel = np.where(votes < 15, rel - 0.44, rel)
             else:
@@ -306,24 +306,26 @@ class MultiStageReranker:
         if shared_genres:
             reasons.append(f"Shared: {', '.join(shared_genres[:2])}")
         if shared_keywords:
-            reasons.append(f"Themes: {', '.join(shared_keywords[:2])}")
+            pretty_themes = [k.strip().title() for k in shared_keywords[:2] if k.strip()]
+            if pretty_themes:
+                reasons.append(f"Themes: {', '.join(pretty_themes)}")
         elif mood_query:
-            reasons.append("Plot & vibe alignment")
+            reasons.append("Plot & Vibe Alignment")
 
         if shared_cos and len(reasons) < 3:
             reasons.append(f"Studio: {shared_cos[0]}")
 
         if float(candidate.get("rating_num") or 0) >= 7.8 and int(candidate.get("votes_num") or 0) >= 1500:
-            reasons.append("Critically acclaimed")
+            reasons.append("Critically Acclaimed")
         elif 40 <= int(candidate.get("votes_num") or 0) <= 3500 and float(candidate.get("rating_num") or 0) >= 7.2:
-            reasons.append("Hidden gem")
+            reasons.append("Hidden Gem")
         elif candidate.get("year") and src_years:
             avg_yr = sum(src_years) / len(src_years)
             if abs(int(candidate["year"]) - avg_yr) <= 6 and (shared_keywords or shared_dirs):
-                reasons.append("Same era")
+                reasons.append("Same Era")
 
         if not reasons:
-            reasons.append("Close narrative & tonal profile")
+            reasons.append("Close Tonal & Narrative Fit")
 
         return MatchExplanation(
             match_pct=match_pct,

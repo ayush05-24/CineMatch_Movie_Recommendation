@@ -17,7 +17,7 @@ from recommender.domain.filters import (
     sanitize_imdb_url,
     sanitize_poster_path,
 )
-from recommender.domain.models import SearchHit
+from recommender.domain.models import SearchHit, format_language_label
 from training.text_norm import (
     compact_alnum,
     damerau_levenshtein,
@@ -468,6 +468,7 @@ class SqliteSearchRepository:
             "release_date": str(year) if year > 0 else "Unknown",
             "runtime": int(row["runtime"]) if int(row["runtime"]) > 0 else None,
             "language": str(row["original_language"] or "").upper() or "N/A",
+            "language_label": format_language_label(row["original_language"]),
             "spoken_languages": spoken,
             "production": primary_co or "Independent",
             "companies": companies,
